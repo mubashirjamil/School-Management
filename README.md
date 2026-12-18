@@ -1,0 +1,40 @@
+# Universal School Management SaaS
+
+A multi-tenant school management platform built as a modular monolith. This repository is being delivered in phases; see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for scope and status.
+
+## Current phase: identity and tenancy
+
+The foundation and Phase 2 identity slice provide a Vue 3 + TypeScript dashboard, NestJS REST API, PostgreSQL/Prisma tenant identity, institute registration, login, rotating refresh sessions, database-backed tenant and permission guards, registration approval, and audit events. Dashboard figures and events remain illustrative sample content; product modules are planned in later phases.
+
+## Requirements
+
+- Node.js 20+
+- npm 10+
+- Docker Compose (for PostgreSQL and Redis)
+
+## Start locally
+
+1. Copy `.env.example` to `.env` and set `JWT_ACCESS_SECRET` to a random value of at least 32 characters. Set the three `BOOTSTRAP_ADMIN_*` values before seeding to create the first Universal Admin.
+2. Run `docker compose up -d`.
+3. Run `npm install`.
+4. Run `npm run db:generate` and `npm run db:migrate`.
+5. Run `npm run db:seed` to create the Starter plan, platform settings, permissions, and optional bootstrap administrator.
+6. Run `npm run dev`.
+
+The frontend is at http://localhost:5173 and the API at http://localhost:3000. API documentation is at `/api/docs`.
+
+`npm install` creates `package-lock.json`; use `npm ci` for subsequent clean installs. This workspace has an initial Prisma migration, but it has not been applied here because Docker is unavailable. Dependency advisories are recorded in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) and require review before production use.
+
+The first Universal Admin is created only when all `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `BOOTSTRAP_ADMIN_NAME` values are set for `npm run db:seed`. Leave these values unset after bootstrap. Registration approval is on by default; the bootstrap admin can approve or reject pending schools via the API.
+
+Authentication routes: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `POST /api/auth/logout-all`, `GET /api/auth/me`, and `GET /api/auth/plans`. Platform approvals are `PATCH /api/platform/institutes/:instituteId/approve` and `/reject`. Access tokens are short-lived bearer JWTs; the rotating opaque refresh token is stored hashed in the database and sent in an HttpOnly, SameSite cookie.
+
+## Workspace layout
+
+- `apps/web`: Vue 3, Vite, TypeScript, Pinia, Vue Router, Tailwind CSS.
+- `apps/api`: NestJS modular monolith, Prisma, PostgreSQL, Redis/BullMQ, Socket.IO, Swagger.
+- `packages/shared`: shared TypeScript contracts.
+
+## Security foundations
+
+Institute-owned rows carry `instituteId`; API routes use authenticated tenant context and permission checks. Tenant IDs must be derived from verified credentials or membership, never trusted from request payloads. Before production, configure real secrets, TLS, backups, S3-compatible storage, email/SMS providers, and operational monitoring.

@@ -1,0 +1,27 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import Dashboard from './views/DashboardView.vue'
+import ModulePage from './views/ModulePage.vue'
+import LoginView from './views/LoginView.vue'
+import RegisterView from './views/RegisterView.vue'
+import { useAuthStore } from './stores/auth'
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/login', name: 'login', component: LoginView, meta: { publicPage: true, title: 'Sign in' } },
+    { path: '/register', name: 'register', component: RegisterView, meta: { publicPage: true, title: 'Register school' } },
+    { path: '/', name: 'dashboard', component: Dashboard, meta: { title: 'Dashboard' } },
+    { path: '/:module(students|teachers|academics|attendance|finance|reports|settings)', name: 'module', component: ModulePage, meta: { title: 'Workspace' } },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+})
+
+router.beforeEach(async (to) => {
+  if (to.meta.publicPage) return true
+  const auth = useAuthStore()
+  await auth.restoreSession()
+  if (!auth.authenticated) return { name: 'login', query: { redirect: to.fullPath } }
+  return true
+})
+
+export default router

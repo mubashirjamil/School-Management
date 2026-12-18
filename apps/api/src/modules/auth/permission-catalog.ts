@@ -1,0 +1,16 @@
+export const permissionCatalog = [
+  ['dashboard.view', 'View dashboards'],
+  ['students.view', 'View student records'],
+  ['students.create', 'Create student records'],
+  ['students.edit', 'Edit student records'],
+  ['students.delete', 'Delete student records'],
+  ['attendance.view', 'View attendance'],
+  ['attendance.mark', 'Mark attendance'],
+  ['attendance.approve', 'Approve attendance corrections'],
+  ['fees.view', 'View fee records'],
+  ['fees.collect', 'Record fee payments'],
+  ['reports.export', 'Export reports'],
+  ['users.manage', 'Manage institute users and roles'],
+  ['platform.institutes.approve', 'Approve institute registrations'],
+  ['platform.institutes.reject', 'Reject institute registrations'],
+] as const

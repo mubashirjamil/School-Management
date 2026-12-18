@@ -1,0 +1,21 @@
+{
+  "name": "universal-school-management-saas",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "workspaces": ["apps/web", "apps/api", "packages/shared"],
+  "scripts": {
+    "dev": "npm run build -w @school/shared && concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run start:dev -w @school/api",
+    "dev:web": "npm run dev -w @school/web",
+    "build": "npm run build -w @school/shared && npm run build -w @school/api && npm run build -w @school/web",
+    "typecheck": "npm run typecheck -w @school/shared && npm run typecheck -w @school/api && npm run typecheck -w @school/web",
+    "lint": "npm run lint -w @school/api && npm run lint -w @school/web",
+    "test": "npm run test -w @school/api",
+    "db:generate": "npm run prisma:generate -w @school/api",
+    "db:validate": "npm run prisma:validate -w @school/api",
+    "db:migrate": "npm run prisma:migrate -w @school/api",
+    "db:seed": "npm run prisma:seed -w @school/api"
+  },
+  "devDependencies": { "@typescript-eslint/parser": "^8.20.0", "concurrently": "^9.1.2", "eslint": "^9.18.0", "eslint-plugin-vue": "^9.32.0", "typescript": "~5.7.3", "vue-eslint-parser": "^9.4.3" }
+}
