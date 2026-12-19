@@ -4,7 +4,7 @@ The requirements describe a commercial product spanning many business domains. W
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| 1. Foundation | Monorepo, Vue app shell, Nest API, tenant-aware Prisma identity/subscription schema, local services, setup docs | Implemented; build and code checks pass; database migration awaits Docker/PostgreSQL |
+| 1. Foundation | Monorepo, Vue app shell, Nest API, tenant-aware Prisma identity/subscription schema, local services, setup docs | Implemented; build and code checks pass; database hosted on Supabase (no Docker) |
 | 2. Identity and tenancy | Registration, approval/trial flow, login, refresh rotation, session revocation, tenant-aware RBAC, audit events | Code and unit checks complete; live database flow awaits migration/runtime |
 | 3. Platform administration | Institute lifecycle, plans, subscriptions, usage, support, platform settings | Planned |
 | 4. School administration | Branding/settings, users/roles, campuses, academic sessions, classes, sections, subjects | Planned |
@@ -21,14 +21,14 @@ The requirements describe a commercial product spanning many business domains. W
 - [x] A responsive dashboard shell is navigable.
 - [x] API exposes health and Swagger endpoints.
 - [x] Prisma schema models tenant-scoped identity and subscription foundations.
-- [x] Compose services and environment template are documented.
+- [x] Environment template (Supabase connection) is documented.
 - [x] Dependencies install and workspace scripts are available.
 - [x] Shared/API/web TypeScript checks pass.
 - [x] Production build passes.
 - [x] Lint passes.
 - [x] API health unit test passes.
 - [x] Prisma schema validates and client generation succeeds.
-- [ ] Database migration and Compose services start (Docker is not installed here).
+- [x] Database migration applied to Supabase; admin login verified against it.
 
 ## Next implementation slice
 
@@ -45,4 +45,4 @@ The web dashboard is a navigable product shell; overview figures, activity, and 
 
 Registration creates a pending institute by default, an administrator user, a School Admin membership and permission set, and a trial subscription from the selected active plan. The first platform administrator is bootstrapped from environment values during seeding. Login issues short-lived JWT access tokens and an HttpOnly refresh cookie; refresh rotates opaque high-entropy tokens stored as hashes, and detected reuse revokes the token family. Logout revokes one family; logout-all revokes all account sessions. Global guards resolve the user and membership from the database on each protected request, enforce institute status, and check permission grants from persisted roles. Registration, session events, and institute approvals/rejections are audited. The Vue app includes sign-in, school registration, institute selection for multi-school accounts, cookie refresh, and pending-approval feedback.
 
-Phase 2 verification: `npm run build`, `npm run typecheck`, `npm run lint`, `npm run db:validate` (with `DATABASE_URL` set), Prisma client generation, and `npm test` pass (6 suites, 12 tests). The app-module smoke test verifies Nest can resolve controllers and providers without external services. An initial SQL migration was generated from the schema. It has not been applied and auth flows have not been exercised against a live database because Docker's engine is currently inaccessible. Registration logo upload, full platform settings UI, and recovery/email verification remain future work.
+Phase 2 verification: `npm run build`, `npm run typecheck`, `npm run lint`, `npm run db:validate` (with `DATABASE_URL` set), Prisma client generation, and `npm test` pass (6 suites, 12 tests). The app-module smoke test verifies Nest can resolve controllers and providers without external services. An initial SQL migration was generated from the schema. The database is hosted on Supabase; apply migrations with `npm run db:deploy`. Registration logo upload, full platform settings UI, and recovery/email verification remain future work.
