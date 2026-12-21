@@ -14,8 +14,8 @@
     "test": "npm run test -w @school/api",
     "db:generate": "npm run prisma:generate -w @school/api",
     "db:validate": "npm run prisma:validate -w @school/api",
-    "db:migrate": "npm run prisma:migrate -w @school/api",
-    "db:seed": "npm run prisma:seed -w @school/api"
+    "db:migrate": "node --env-file=.env node_modules/prisma/build/index.js migrate dev --schema apps/api/prisma/schema.prisma",
+    "db:seed": "node --env-file=.env --import tsx apps/api/prisma/seed.ts"
   },
   "devDependencies": { "@typescript-eslint/parser": "^8.20.0", "concurrently": "^9.1.2", "eslint": "^9.18.0", "eslint-plugin-vue": "^9.32.0", "typescript": "~5.7.3", "vue-eslint-parser": "^9.4.3" }
 }

@@ -2,28 +2,26 @@
 
 A multi-tenant school management platform built as a modular monolith. This repository is being delivered in phases; see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for scope and status.
 
-## Current phase: identity and tenancy
+## Current phase: platform administration
 
-The foundation and Phase 2 identity slice provide a Vue 3 + TypeScript dashboard, NestJS REST API, PostgreSQL/Prisma tenant identity, institute registration, login, rotating refresh sessions, database-backed tenant and permission guards, registration approval, and audit events. Dashboard figures and events remain illustrative sample content; product modules are planned in later phases.
+The foundation and identity slice provide a Vue 3 + TypeScript dashboard, NestJS REST API, PostgreSQL/Prisma tenant identity, institute registration, login, rotating refresh sessions, database-backed tenant and permission guards, registration approval, and audit events. Universal Admin can now search and filter the institute directory and approve or reject pending registrations. Other business modules and the dashboard's sample figures remain planned work.
 
 ## Requirements
 
 - Node.js 20+
 - npm 10+
-- Docker Compose (for PostgreSQL and Redis)
+- PostgreSQL (a Supabase project works) and Node.js 20+ / npm 10+
 
 ## Start locally
 
-1. Copy `.env.example` to `.env` and set `JWT_ACCESS_SECRET` to a random value of at least 32 characters. Set the three `BOOTSTRAP_ADMIN_*` values before seeding to create the first Universal Admin.
-2. Run `docker compose up -d`.
-3. Run `npm install`.
-4. Run `npm run db:generate` and `npm run db:migrate`.
-5. Run `npm run db:seed` to create the Starter plan, platform settings, permissions, and optional bootstrap administrator.
-6. Run `npm run dev`.
+1. Copy `.env.example` to `.env`, set `DATABASE_URL` to a Supabase Session Pooler URL (port 5432) or another PostgreSQL URL, and set `JWT_ACCESS_SECRET` to a random value of at least 32 characters.
+2. Set the three `BOOTSTRAP_ADMIN_*` values before seeding to create the first Universal Admin.
+3. Run `npm install`, then `npm run db:generate`, `npm run db:migrate`, and `npm run db:seed`.
+4. Run `npm run dev`.
 
-The frontend is at http://localhost:5173 and the API at http://localhost:3000. API documentation is at `/api/docs`.
+The frontend is at http://localhost:5173 and the API at http://localhost:3000. API documentation is at `/api/docs`. Universal Admin institute management is available at `/platform/institutes`.
 
-`npm install` creates `package-lock.json`; use `npm ci` for subsequent clean installs. This workspace has an initial Prisma migration, but it has not been applied here because Docker is unavailable. Dependency advisories are recorded in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) and require review before production use.
+`npm install` creates `package-lock.json`; use `npm ci` for subsequent clean installs. The initial Prisma migration has been applied to the connected development Supabase project. The local Docker Compose setup remains available for PostgreSQL and Redis if desired. Dependency advisories are recorded in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) and require review before production use.
 
 The first Universal Admin is created only when all `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `BOOTSTRAP_ADMIN_NAME` values are set for `npm run db:seed`. Leave these values unset after bootstrap. Registration approval is on by default; the bootstrap admin can approve or reject pending schools via the API.
 

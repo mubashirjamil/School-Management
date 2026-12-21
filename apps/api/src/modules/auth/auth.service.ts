@@ -148,6 +148,33 @@ export class AuthService {
     return this.prisma.plan.findMany({ where: { isActive: true }, orderBy: { monthlyPrice: 'asc' }, select: { id: true, name: true, monthlyPrice: true, yearlyPrice: true, trialDays: true, studentLimit: true, teacherLimit: true, campusLimit: true, storageLimitMb: true, features: true } })
   }
 
+  async listInstitutes(input: { status?: InstituteStatus; search?: string; page: number; pageSize: number }) {
+    const term = input.search?.trim()
+    const where: Prisma.InstituteWhereInput = {
+      deletedAt: null,
+      ...(input.status ? { status: input.status } : {}),
+      ...(term ? { OR: [{ name: { contains: term, mode: 'insensitive' } }, { email: { contains: term, mode: 'insensitive' } }, { slug: { contains: term, mode: 'insensitive' } }] } : {}),
+    }
+    const [total, items, counts] = await Promise.all([
+      this.prisma.institute.count({ where }),
+      this.prisma.institute.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { name: 'asc' }],
+        skip: (input.page - 1) * input.pageSize,
+        take: input.pageSize,
+        select: {
+          id: true, name: true, slug: true, instituteType: true, email: true, city: true, country: true, status: true, createdAt: true,
+          memberships: { take: 1, orderBy: { createdAt: 'asc' }, select: { user: { select: { fullName: true, email: true } } } },
+          subscriptions: { take: 1, orderBy: { createdAt: 'desc' }, select: { status: true, trialEndsAt: true, plan: { select: { name: true } } } },
+        },
+      }),
+      this.prisma.institute.groupBy({ by: ['status'], where: { deletedAt: null }, _count: { _all: true } }),
+    ])
+    const statusCounts = Object.fromEntries(Object.values(InstituteStatus).map((status) => [status, 0])) as Record<InstituteStatus, number>
+    for (const row of counts) statusCounts[row.status] = row._count._all
+    return { items: items.map(({ memberships, subscriptions, ...institute }) => ({ ...institute, administrator: memberships[0]?.user ?? null, subscription: subscriptions[0] ?? null })), page: input.page, pageSize: input.pageSize, total, statusCounts }
+  }
+
   async approveInstitute(instituteId: string, actor: AuthPrincipal, request: Request) {
     const institute = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.institute.findUnique({ where: { id: instituteId } })

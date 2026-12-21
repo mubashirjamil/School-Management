@@ -13,4 +13,5 @@ export const permissionCatalog = [
   ['users.manage', 'Manage institute users and roles'],
   ['platform.institutes.approve', 'Approve institute registrations'],
   ['platform.institutes.reject', 'Reject institute registrations'],
+  ['platform.institutes.view', 'View platform institute records'],
 ] as const

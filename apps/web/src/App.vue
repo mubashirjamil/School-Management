@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, GraduationCap, LayoutDashboard, Menu, Search, Settings, Users, Wallet, X } from 'lucide-vue-next'
+import { Bell, BookOpen, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, GraduationCap, LayoutDashboard, Menu, Search, Settings, Users, Wallet, X } from 'lucide-vue-next'
 import { useAuthStore } from './stores/auth'
 
 const route = useRoute()
@@ -11,12 +11,15 @@ const collapsed = ref(false)
 const mobileOpen = ref(false)
 const search = ref('')
 const notificationsOpen = ref(false)
-const navGroups = [
+const schoolNavGroups = [
   { label: 'OVERVIEW', links: [{ label: 'Dashboard', to: '/', icon: LayoutDashboard }] },
   { label: 'ACADEMIC', links: [{ label: 'Students', to: '/students', icon: GraduationCap }, { label: 'Teachers', to: '/teachers', icon: Users }, { label: 'Academics', to: '/academics', icon: BookOpen }, { label: 'Attendance', to: '/attendance', icon: CalendarDays }] },
   { label: 'MANAGEMENT', links: [{ label: 'Finance', to: '/finance', icon: Wallet }, { label: 'Reports', to: '/reports', icon: ChartNoAxesCombined }] },
 ]
-const title = computed(() => route.meta.title === 'Dashboard' ? 'Dashboard' : String(route.params.module ?? 'Workspace').replace(/^./, s => s.toUpperCase()))
+const navGroups = computed(() => auth.user?.isPlatformAdmin
+  ? [{ label: 'PLATFORM', links: [{ label: 'Institutes', to: '/platform/institutes', icon: Building2 }] }, ...schoolNavGroups]
+  : schoolNavGroups)
+const title = computed(() => String(route.meta.title ?? route.params.module ?? 'Workspace').replace(/^./, s => s.toUpperCase()))
 function navigate(to: string) { router.push(to); mobileOpen.value = false }
 async function logout() { await auth.logout(); await router.push('/login') }
 </script>
