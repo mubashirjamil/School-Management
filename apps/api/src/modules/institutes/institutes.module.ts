@@ -6,6 +6,7 @@ import { PlatformPlansController } from './platform-plans.controller'
 import { PlatformOverviewController } from './platform-overview.controller'
 import { PlatformSettingsController } from './platform-settings.controller'
 import { PlatformAuditController } from './platform-audit.controller'
+import { PlatformSubscriptionsController } from './platform-subscriptions.controller'
 
-@Module({ imports: [AuthModule], controllers: [PlatformInstitutesController, PlatformPlansController, PlatformOverviewController, PlatformSettingsController, PlatformAuditController], providers: [PlatformAdminService] })
+@Module({ imports: [AuthModule], controllers: [PlatformInstitutesController, PlatformPlansController, PlatformOverviewController, PlatformSettingsController, PlatformAuditController, PlatformSubscriptionsController], providers: [PlatformAdminService] })
 export class InstitutesModule {}

@@ -6,7 +6,7 @@ The requirements describe a commercial product spanning many business domains. W
 | --- | --- | --- |
 | 1. Foundation | Monorepo, Vue app shell, Nest API, tenant-aware Prisma identity/subscription schema, Supabase setup docs | Implemented; build and code checks pass; initial migration applied to development Supabase |
 | 2. Identity and tenancy | Registration, approval/trial flow, login, refresh rotation, session revocation, tenant-aware RBAC, audit events | Implemented; login and database connection verified against development Supabase |
-| 3. Platform administration | Institute lifecycle, plans, subscriptions, usage, support, platform settings | Institute lifecycle, plan definitions, live overview, registration/trial settings, and audit viewer implemented; billing, limits, support, and other settings remain |
+| 3. Platform administration | Institute lifecycle, plans, subscriptions, usage, support, platform settings | Institute lifecycle, plan definitions, subscription management, live overview, registration/trial settings, and audit viewer implemented; payment/billing, limits, support, and other settings remain |
 | 4. School administration | Branding/settings, users/roles, campuses, academic sessions, classes, sections, subjects | Planned |
 | 5. People and academics | Student/guardian/staff records, enrollment/history, timetable and conflict checks | Planned |
 | 6. Attendance and learning | Attendance workflows, homework, submissions, class diary, examination/results | Planned |
@@ -50,7 +50,7 @@ Universal Admin can search/filter institutes with pagination and view their admi
 
 ## Phase 3 institute and plan administration
 
-Institute detail reads and profile edits are platform operations with audit records; suspending an institute revokes its current refresh sessions. Reactivation is limited to suspended institutes. Plans can be created, edited, and deactivated without breaking existing subscription links. Platform overview, registration/trial settings, and a paginated audit viewer now use live database data. Verification: typecheck, production build, and lint pass; 7 API suites/15 tests pass, including status-transition rules. Admin institute, plan, overview, settings, and audit endpoints were exercised against Supabase. Plan/institute write-action integration coverage and registered-school data remain to do.
+Institute detail reads and profile edits are platform operations with audit records; suspending an institute revokes its current refresh sessions. Reactivation is limited to suspended institutes. Plans can be created, edited, and deactivated without breaking existing subscription links. Platform overview, registration/trial settings, a paginated audit viewer, and subscription management now use live database data. Verification: typecheck, production build, and lint pass; 7 API suites/16 tests pass, including status-transition and subscription-filter rules. Admin institute, plan, overview, settings, audit, and subscription list endpoints were exercised against Supabase. Write-action integration coverage and registered-school data remain to do.
 
 ## Remaining work checklist
 
@@ -69,7 +69,8 @@ The full product brief is much larger than the current foundation. Items below a
 - [x] Institute details and editable profile, suspend/reactivate controls, and institute-change audit records.
 - [x] Basic plan create/edit/activate/deactivate with prices, trials, capacity limits, and feature flags.
 - [x] Live institute/subscription-count overview, platform registration/trial settings, and paginated audit log viewer.
-- [ ] Institute limit editing/enforcement, subscription changes/history, discounts/coupons, payment history, invoices, and payment-provider integration.
+- [x] View/filter subscriptions and change the linked plan, status, trial end, and subscription end dates; actions are audited.
+- [ ] Institute limit editing/enforcement, subscription history UI, discounts/coupons, payment history, invoices, and payment-provider integration.
 - [ ] Usage metrics and limit enforcement for students, teachers, campuses, and storage.
 - [ ] Platform users, announcements, support tickets, payment settings, and operational health dashboard.
 - [ ] Student/teacher totals, revenue metrics, and subscription-expiration indicators; current platform overview shows the data represented in the existing database only.

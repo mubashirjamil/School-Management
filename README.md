@@ -4,7 +4,7 @@ A multi-tenant school management platform built as a modular monolith. Work is d
 
 ## Current phase: platform administration
 
-The foundation and identity slice provide Vue 3 + TypeScript, a NestJS REST API, PostgreSQL/Prisma tenant identity, institute registration, login, rotating refresh sessions, database-backed tenant and permission guards, registration approval, and audit events. Universal Admin can search/filter institutes, view and edit institute details, approve/reject registrations, suspend/reactivate schools, and manage subscription plan definitions. Other business modules and the school dashboard's sample figures remain planned work.
+The foundation and identity slice provide Vue 3 + TypeScript, a NestJS REST API, PostgreSQL/Prisma tenant identity, institute registration, login, rotating refresh sessions, database-backed tenant and permission guards, registration approval, and audit events. Universal Admin can search/filter institutes, view and edit institute details, approve/reject registrations, suspend/reactivate schools, manage plan definitions and subscriptions, and view platform metrics, settings, and audit history. Other business modules and the school dashboard's sample figures remain planned work.
 
 ## Requirements
 

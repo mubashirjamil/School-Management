@@ -8,6 +8,7 @@ import PlatformInstituteDetailView from './views/PlatformInstituteDetailView.vue
 import PlatformPlansView from './views/PlatformPlansView.vue'
 import PlatformSettingsView from './views/PlatformSettingsView.vue'
 import PlatformAuditView from './views/PlatformAuditView.vue'
+import PlatformSubscriptionsView from './views/PlatformSubscriptionsView.vue'
 import { useAuthStore } from './stores/auth'
 
 const router = createRouter({
@@ -18,6 +19,7 @@ const router = createRouter({
     { path: '/', name: 'dashboard', component: Dashboard, meta: { title: 'Dashboard' } },
     { path: '/platform/settings', name: 'platform-settings', component: PlatformSettingsView, meta: { title: 'Platform settings', platformAdminOnly: true } },
     { path: '/platform/audit-logs', name: 'platform-audit-logs', component: PlatformAuditView, meta: { title: 'Audit history', platformAdminOnly: true } },
+    { path: '/platform/subscriptions', name: 'platform-subscriptions', component: PlatformSubscriptionsView, meta: { title: 'Subscriptions', platformAdminOnly: true } },
     { path: '/platform/plans', name: 'platform-plans', component: PlatformPlansView, meta: { title: 'Plans', platformAdminOnly: true } },
     { path: '/platform/institutes', name: 'platform-institutes', component: PlatformInstitutesView, meta: { title: 'Institutes', platformAdminOnly: true } },
     { path: '/platform/institutes/:instituteId', name: 'platform-institute-detail', component: PlatformInstituteDetailView, meta: { title: 'Institute details', platformAdminOnly: true } },

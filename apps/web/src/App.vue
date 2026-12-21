@@ -17,7 +17,7 @@ const schoolNavGroups = [
   { label: 'MANAGEMENT', links: [{ label: 'Finance', to: '/finance', icon: Wallet }, { label: 'Reports', to: '/reports', icon: ChartNoAxesCombined }] },
 ]
 const navGroups = computed(() => auth.user?.isPlatformAdmin
-  ? [{ label: 'PLATFORM', links: [{ label: 'Institutes', to: '/platform/institutes', icon: Building2 }, { label: 'Plans', to: '/platform/plans', icon: CreditCard }, { label: 'Settings', to: '/platform/settings', icon: Settings }, { label: 'Audit history', to: '/platform/audit-logs', icon: ScrollText }] }, ...schoolNavGroups]
+  ? [{ label: 'PLATFORM', links: [{ label: 'Institutes', to: '/platform/institutes', icon: Building2 }, { label: 'Plans', to: '/platform/plans', icon: CreditCard }, { label: 'Subscriptions', to: '/platform/subscriptions', icon: Wallet }, { label: 'Settings', to: '/platform/settings', icon: Settings }, { label: 'Audit history', to: '/platform/audit-logs', icon: ScrollText }] }, ...schoolNavGroups]
   : schoolNavGroups)
 const title = computed(() => String(route.meta.title ?? route.params.module ?? 'Workspace').replace(/^./, s => s.toUpperCase()))
 function navigate(to: string) { router.push(to); mobileOpen.value = false }

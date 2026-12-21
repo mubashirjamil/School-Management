@@ -21,4 +21,6 @@ export const permissionCatalog = [
   ['platform.overview.view', 'View platform overview metrics'],
   ['platform.settings.manage', 'Manage platform settings'],
   ['platform.audit.view', 'View platform audit logs'],
+  ['platform.subscriptions.view', 'View platform subscriptions'],
+  ['platform.subscriptions.manage', 'Manage institute subscriptions'],
 ] as const

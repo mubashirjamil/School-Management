@@ -7,6 +7,8 @@ import type { UpdateInstituteDto } from './dto/update-institute.dto'
 import type { CreatePlanDto } from './dto/create-plan.dto'
 import type { UpdatePlanDto } from './dto/update-plan.dto'
 import type { UpdatePlatformSettingsDto } from './dto/update-platform-settings.dto'
+import type { ListSubscriptionsDto } from './dto/list-subscriptions.dto'
+import type { UpdateSubscriptionDto } from './dto/update-subscription.dto'
 
 @Injectable()
 export class PlatformAdminService {
@@ -118,6 +120,43 @@ export class PlatformAdminService {
       })
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('A plan with this name already exists')
+      throw error
+    }
+  }
+
+  async listSubscriptions(input: ListSubscriptionsDto) {
+    const term = input.search?.trim()
+    const where: Prisma.SubscriptionWhereInput = {
+      ...(input.status ? { status: input.status } : {}),
+      ...(term ? { institute: { OR: [{ name: { contains: term, mode: 'insensitive' } }, { slug: { contains: term, mode: 'insensitive' } }, { email: { contains: term, mode: 'insensitive' } }] } } : {}),
+    }
+    const [total, items, groups] = await Promise.all([
+      this.prisma.subscription.count({ where }),
+      this.prisma.subscription.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (input.page - 1) * input.pageSize, take: input.pageSize, include: { institute: { select: { id: true, name: true, slug: true, status: true } }, plan: { select: { id: true, name: true, monthlyPrice: true, yearlyPrice: true } } } }),
+      this.prisma.subscription.groupBy({ by: ['status'], _count: { _all: true } }),
+    ])
+    const statusCounts = Object.fromEntries(Object.values(SubscriptionStatus).map((status) => [status, 0])) as Record<SubscriptionStatus, number>
+    for (const group of groups) statusCounts[group.status] = group._count._all
+    return { items, page: input.page, pageSize: input.pageSize, total, statusCounts }
+  }
+
+  async updateSubscription(id: string, input: UpdateSubscriptionDto, actor: AuthPrincipal, ipAddress?: string) {
+    const existing = await this.prisma.subscription.findUnique({ where: { id }, select: { id: true, instituteId: true } })
+    if (!existing) throw new NotFoundException('Subscription not found')
+    const data: Prisma.SubscriptionUpdateInput = {
+      ...(input.status ? { status: input.status } : {}),
+      ...(input.planId ? { plan: { connect: { id: input.planId } } } : {}),
+      ...(input.endsAt !== undefined ? { endsAt: input.endsAt ? new Date(input.endsAt) : null } : {}),
+      ...(input.trialEndsAt !== undefined ? { trialEndsAt: input.trialEndsAt ? new Date(input.trialEndsAt) : null } : {}),
+    }
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const subscription = await tx.subscription.update({ where: { id }, data, include: { institute: { select: { id: true, name: true } }, plan: { select: { id: true, name: true } } } })
+        await tx.auditLog.create({ data: { instituteId: existing.instituteId, actorId: actor.userId, action: 'subscription.updated', entityType: 'Subscription', entityId: id, ipAddress, metadata: { fields: Object.keys(input) } } })
+        return subscription
+      })
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') throw new ConflictException('Selected plan does not exist')
       throw error
     }
   }

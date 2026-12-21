@@ -1,5 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common'
-import { InstituteStatus } from '@prisma/client'
+import { InstituteStatus, SubscriptionStatus } from '@prisma/client'
 import type { PrismaService } from '../../database/prisma.service'
 import type { AuthPrincipal } from '../auth/auth.types'
 import { PlatformAdminService } from './platform-admin.service'
@@ -45,5 +45,18 @@ describe('PlatformAdminService', () => {
     const db = prisma as unknown as { institute: { findFirst: jest.Mock } }
     db.institute.findFirst.mockResolvedValue(null)
     await expect(service.getInstitute('missing')).rejects.toBeInstanceOf(NotFoundException)
+  })
+
+  it('filters and paginates platform subscriptions', async () => {
+    const subscriptions = {
+      count: jest.fn().mockResolvedValue(1),
+      findMany: jest.fn().mockResolvedValue([{ id: 'subscription-1' }]),
+      groupBy: jest.fn().mockResolvedValue([{ status: SubscriptionStatus.TRIAL, _count: { _all: 1 } }]),
+    }
+    const prisma = { subscription: subscriptions } as unknown as PrismaService
+    const service = new PlatformAdminService(prisma)
+    const result = await service.listSubscriptions({ status: SubscriptionStatus.TRIAL, search: 'Northfield', page: 2, pageSize: 5 })
+    expect(result).toMatchObject({ total: 1, page: 2, pageSize: 5, statusCounts: { TRIAL: 1, ACTIVE: 0 } })
+    expect(subscriptions.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 5, take: 5, where: expect.objectContaining({ status: SubscriptionStatus.TRIAL }) }))
   })
 })
