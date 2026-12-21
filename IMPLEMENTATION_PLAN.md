@@ -6,7 +6,7 @@ The requirements describe a commercial product spanning many business domains. W
 | --- | --- | --- |
 | 1. Foundation | Monorepo, Vue app shell, Nest API, tenant-aware Prisma identity/subscription schema, Supabase setup docs | Implemented; build and code checks pass; initial migration applied to development Supabase |
 | 2. Identity and tenancy | Registration, approval/trial flow, login, refresh rotation, session revocation, tenant-aware RBAC, audit events | Implemented; login and database connection verified against development Supabase |
-| 3. Platform administration | Institute lifecycle, plans, subscriptions, usage, support, platform settings | Initial institute directory, search/status filters, and approval/rejection actions implemented; remaining platform tools planned |
+| 3. Platform administration | Institute lifecycle, plans, subscriptions, usage, support, platform settings | Institute directory, detail/edit, approve/reject/suspend/reactivate, and basic plan CRUD implemented; subscriptions, usage limits, support, and settings remain |
 | 4. School administration | Branding/settings, users/roles, campuses, academic sessions, classes, sections, subjects | Planned |
 | 5. People and academics | Student/guardian/staff records, enrollment/history, timetable and conflict checks | Planned |
 | 6. Attendance and learning | Attendance workflows, homework, submissions, class diary, examination/results | Planned |
@@ -32,7 +32,7 @@ The requirements describe a commercial product spanning many business domains. W
 
 ## Next implementation slice
 
-Continue Phase 3 with institute detail/lifecycle controls, subscription and plan management, usage limits, and platform settings. All platform institute endpoints require backend permission metadata; frontend route checks only control navigation and are not an authorization boundary.
+Continue Phase 3 with subscription changes/history, limit enforcement, payments, platform settings, and support tools. All platform endpoints require backend permission metadata; frontend route checks only control navigation and are not an authorization boundary.
 
 ## Phase 1 notes
 
@@ -48,6 +48,10 @@ Phase 2 verification: `npm run build`, `npm run typecheck`, `npm run lint`, `npm
 
 Universal Admin can search/filter institutes with pagination and view their administrator, plan, status, and registration date. Pending registrations can be approved or rejected with confirmation. Verification: project typecheck, production build, lint, all 6 API test suites (12 tests), and live endpoint query with an authenticated platform admin passed. Directory is empty until schools register.
 
+## Phase 3 institute and plan administration
+
+Institute detail reads and profile edits are platform operations with audit records; suspending an institute revokes its current refresh sessions. Reactivation is limited to suspended institutes. Plans can be created, edited, and deactivated without breaking existing subscription links. Verification: typecheck, production build, and lint pass; 7 API suites/15 tests pass, including status-transition rules. Admin institute and plan list endpoints were exercised against Supabase; write-action integration coverage and registered-school data remain to do.
+
 ## Remaining work checklist
 
 The full product brief is much larger than the current foundation. Items below are not implemented unless marked complete above.
@@ -62,8 +66,9 @@ The full product brief is much larger than the current foundation. Items below a
 
 ### Phase 3 — finish platform administration
 
-- [ ] Institute details and editable profile, limits, lifecycle controls (suspend/reactivate), and audit history.
-- [ ] Plan CRUD, discounts/coupons, subscription changes/history, payment history, invoices, and payment-provider integration.
+- [x] Institute details and editable profile, suspend/reactivate controls, and institute-change audit records.
+- [x] Basic plan create/edit/activate/deactivate with prices, trials, capacity limits, and feature flags.
+- [ ] Institute limit editing/enforcement, subscription changes/history, discounts/coupons, payment history, invoices, and payment-provider integration.
 - [ ] Usage metrics and limit enforcement for students, teachers, campuses, and storage.
 - [ ] Platform settings, platform users, announcements, support tickets, payment settings, audit-log viewer, and operational health dashboard.
 - [ ] Real platform overview totals and revenue metrics; remove sample dashboard data when a live source exists.

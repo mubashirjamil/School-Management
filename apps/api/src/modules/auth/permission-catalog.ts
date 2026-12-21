@@ -14,4 +14,8 @@ export const permissionCatalog = [
   ['platform.institutes.approve', 'Approve institute registrations'],
   ['platform.institutes.reject', 'Reject institute registrations'],
   ['platform.institutes.view', 'View platform institute records'],
+  ['platform.institutes.edit', 'Edit platform institute records'],
+  ['platform.institutes.manage', 'Activate and suspend platform institutes'],
+  ['platform.plans.view', 'View subscription plans'],
+  ['platform.plans.manage', 'Create and edit subscription plans'],
 ] as const

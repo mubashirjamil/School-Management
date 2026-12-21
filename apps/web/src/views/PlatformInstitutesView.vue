@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Building2, ChevronLeft, ChevronRight, Search, ShieldCheck, XCircle } from 'lucide-vue-next'
+import { Building2, ChevronLeft, ChevronRight, Eye, Pause, Play, Search, ShieldCheck, XCircle } from 'lucide-vue-next'
 import { apiClient } from '@/lib/api'
+import { useRouter } from 'vue-router'
 
 type InstituteStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED'
 type InstituteRow = {
@@ -26,6 +27,7 @@ const statuses: Array<{ label: string; value: InstituteStatus | '' }> = [
   { label: 'Suspended', value: 'SUSPENDED' },
   { label: 'Rejected', value: 'REJECTED' },
 ]
+const router = useRouter()
 const rows = ref<InstituteRow[]>([])
 const counts = ref<Record<InstituteStatus, number>>({ PENDING: 0, ACTIVE: 0, SUSPENDED: 0, REJECTED: 0 })
 const total = ref(0)
@@ -56,7 +58,7 @@ async function loadInstitutes() {
 }
 
 function search() { appliedSearch.value = searchText.value.trim(); page.value = 1; void loadInstitutes() }
-function changeStatus(value: string) { status.value = value as InstituteStatus | ''; page.value = 1; void loadInstitutes() }
+function applyStatusFilter(value: string) { status.value = value as InstituteStatus | ''; page.value = 1; void loadInstitutes() }
 function formatDate(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value)) }
 function location(row: InstituteRow) { return [row.city, row.country].filter(Boolean).join(', ') || 'Location not provided' }
 
@@ -72,6 +74,23 @@ async function decide(row: InstituteRow, decision: 'approve' | 'reject') {
     await loadInstitutes()
   } catch {
     error.value = `Could not ${verb} this institute. It may have already been reviewed.`
+  } finally {
+    busyId.value = ''
+  }
+}
+
+async function changeStatus(row: InstituteRow, next: 'ACTIVE' | 'SUSPENDED') {
+  const verb = next === 'SUSPENDED' ? 'suspend' : 'reactivate'
+  if (!window.confirm(`${next === 'SUSPENDED' ? 'Suspend' : 'Reactivate'} ${row.name}?`)) return
+  busyId.value = row.id
+  error.value = ''
+  notice.value = ''
+  try {
+    await apiClient.patch(`/platform/institutes/${row.id}/status`, { status: next })
+    notice.value = `${row.name} was ${next === 'SUSPENDED' ? 'suspended' : 'reactivated'}.`
+    await loadInstitutes()
+  } catch {
+    error.value = `Could not ${verb} this institute.`
   } finally {
     busyId.value = ''
   }
@@ -121,7 +140,7 @@ onMounted(() => { void loadInstitutes() })
         <select
           :value="status"
           aria-label="Filter by status"
-          @change="changeStatus(($event.target as HTMLSelectElement).value)"
+          @change="applyStatusFilter(($event.target as HTMLSelectElement).value)"
         >
           <option
             v-for="option in statuses"
@@ -197,29 +216,52 @@ onMounted(() => { void loadInstitutes() })
             </td>
             <td>{{ formatDate(row.createdAt) }}</td>
             <td>
-              <div
-                v-if="row.status === 'PENDING'"
-                class="institute-actions"
-              >
+              <div class="institute-actions">
                 <button
-                  class="approve-btn"
-                  :disabled="busyId === row.id"
-                  :aria-label="`Approve ${row.name}`"
-                  @click="decide(row, 'approve')"
+                  class="details-btn"
+                  :aria-label="`View ${row.name} details`"
+                  @click="router.push(`/platform/institutes/${row.id}`)"
                 >
-                  <ShieldCheck :size="15" />Approve
-                </button><button
+                  <Eye :size="14" />Details
+                </button>
+                <template v-if="row.status === 'PENDING'">
+                  <button
+                    class="approve-btn"
+                    :disabled="busyId === row.id"
+                    :aria-label="`Approve ${row.name}`"
+                    @click="decide(row, 'approve')"
+                  >
+                    <ShieldCheck :size="15" />Approve
+                  </button><button
+                    class="reject-btn"
+                    :disabled="busyId === row.id"
+                    :aria-label="`Reject ${row.name}`"
+                    @click="decide(row, 'reject')"
+                  >
+                    <XCircle :size="15" />Reject
+                  </button>
+                </template>
+                <button
+                  v-else-if="row.status === 'ACTIVE'"
                   class="reject-btn"
                   :disabled="busyId === row.id"
-                  :aria-label="`Reject ${row.name}`"
-                  @click="decide(row, 'reject')"
+                  @click="changeStatus(row, 'SUSPENDED')"
                 >
-                  <XCircle :size="15" />Reject
+                  <Pause :size="14" />Suspend
                 </button>
-              </div><span
-                v-else
-                class="no-action"
-              >Reviewed</span>
+                <button
+                  v-else-if="row.status === 'SUSPENDED'"
+                  class="approve-btn"
+                  :disabled="busyId === row.id"
+                  @click="changeStatus(row, 'ACTIVE')"
+                >
+                  <Play :size="14" />Reactivate
+                </button>
+                <span
+                  v-else
+                  class="no-action"
+                >Reviewed</span>
+              </div>
             </td>
           </tr>
         </tbody>

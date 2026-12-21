@@ -4,7 +4,7 @@ A multi-tenant school management platform built as a modular monolith. Work is d
 
 ## Current phase: platform administration
 
-The foundation and identity slice provide Vue 3 + TypeScript, a NestJS REST API, PostgreSQL/Prisma tenant identity, institute registration, login, rotating refresh sessions, database-backed tenant and permission guards, registration approval, and audit events. Universal Admin can search and filter the institute directory and approve or reject pending registrations. Other business modules and the school dashboard's sample figures remain planned work.
+The foundation and identity slice provide Vue 3 + TypeScript, a NestJS REST API, PostgreSQL/Prisma tenant identity, institute registration, login, rotating refresh sessions, database-backed tenant and permission guards, registration approval, and audit events. Universal Admin can search/filter institutes, view and edit institute details, approve/reject registrations, suspend/reactivate schools, and manage subscription plan definitions. Other business modules and the school dashboard's sample figures remain planned work.
 
 ## Requirements
 
@@ -25,7 +25,7 @@ The frontend is at http://localhost:5173 and the API at http://localhost:3000. A
 
 The first Universal Admin is created only when all `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `BOOTSTRAP_ADMIN_NAME` values are set for `npm run db:seed`. Leave these values unset after bootstrap. Registration approval is on by default.
 
-Authentication routes: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `POST /api/auth/logout-all`, `GET /api/auth/me`, and `GET /api/auth/plans`. Platform institute routes include `GET /api/platform/institutes`, `PATCH /api/platform/institutes/:instituteId/approve`, and `/reject`. Access tokens are short-lived bearer JWTs; the rotating opaque refresh token is stored hashed in the database and sent in an HttpOnly, SameSite cookie.
+Authentication routes: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `POST /api/auth/logout-all`, `GET /api/auth/me`, and `GET /api/auth/plans`. Platform routes include institute search/details/edit/approve/reject/status actions and plan list/create/edit at `/api/platform/institutes` and `/api/platform/plans`. Access tokens are short-lived bearer JWTs; the rotating opaque refresh token is stored hashed in the database and sent in an HttpOnly, SameSite cookie.
 
 ## Workspace layout
 

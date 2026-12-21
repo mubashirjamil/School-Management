@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, BookOpen, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, GraduationCap, LayoutDashboard, Menu, Search, Settings, Users, Wallet, X } from 'lucide-vue-next'
+import { Bell, BookOpen, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CreditCard, GraduationCap, LayoutDashboard, Menu, Search, Settings, Users, Wallet, X } from 'lucide-vue-next'
 import { useAuthStore } from './stores/auth'
 
 const route = useRoute()
@@ -17,7 +17,7 @@ const schoolNavGroups = [
   { label: 'MANAGEMENT', links: [{ label: 'Finance', to: '/finance', icon: Wallet }, { label: 'Reports', to: '/reports', icon: ChartNoAxesCombined }] },
 ]
 const navGroups = computed(() => auth.user?.isPlatformAdmin
-  ? [{ label: 'PLATFORM', links: [{ label: 'Institutes', to: '/platform/institutes', icon: Building2 }] }, ...schoolNavGroups]
+  ? [{ label: 'PLATFORM', links: [{ label: 'Institutes', to: '/platform/institutes', icon: Building2 }, { label: 'Plans', to: '/platform/plans', icon: CreditCard }] }, ...schoolNavGroups]
   : schoolNavGroups)
 const title = computed(() => String(route.meta.title ?? route.params.module ?? 'Workspace').replace(/^./, s => s.toUpperCase()))
 function navigate(to: string) { router.push(to); mobileOpen.value = false }
