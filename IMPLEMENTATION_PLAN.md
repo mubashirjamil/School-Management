@@ -47,3 +47,86 @@ Phase 2 verification: `npm run build`, `npm run typecheck`, `npm run lint`, `npm
 ## Phase 3 institute directory
 
 Universal Admin can search/filter institutes with pagination and view their administrator, plan, status, and registration date. Pending registrations can be approved or rejected with confirmation. Verification: project typecheck, production build, lint, all 6 API test suites (12 tests), and live endpoint query with an authenticated platform admin passed. Directory is empty until schools register.
+
+## Remaining work checklist
+
+The full product brief is much larger than the current foundation. Items below are not implemented unless marked complete above.
+
+### Phase 2 — identity and tenancy follow-up
+
+- [ ] Email verification and password reset/recovery flows.
+- [ ] Registration logo/file upload with validation and private storage.
+- [ ] PostgreSQL row-level security policies or another database-enforced tenant boundary; current protection is in the API guards and Prisma query layer.
+- [ ] Expand and verify default roles/permissions; implement role and user management in Phase 4.
+- [ ] Security tests for cross-tenant access, token expiry/reuse, and account lifecycle.
+
+### Phase 3 — finish platform administration
+
+- [ ] Institute details and editable profile, limits, lifecycle controls (suspend/reactivate), and audit history.
+- [ ] Plan CRUD, discounts/coupons, subscription changes/history, payment history, invoices, and payment-provider integration.
+- [ ] Usage metrics and limit enforcement for students, teachers, campuses, and storage.
+- [ ] Platform settings, platform users, announcements, support tickets, payment settings, audit-log viewer, and operational health dashboard.
+- [ ] Real platform overview totals and revenue metrics; remove sample dashboard data when a live source exists.
+- [ ] Public marketing site pages: home, features, modules, pricing, about, contact, FAQs, and testimonials.
+
+### Phase 4 — school administration
+
+- [ ] Institute branding/settings: logo, contact details, registration number, currency, timezone, language, theme, and document templates.
+- [ ] Campuses and academic sessions, including current-session rules and history.
+- [ ] Classes, sections, subjects, class capacity, and teacher assignments.
+- [ ] Dynamic role/permission editor, school user invitations, assignments, and access revocation.
+- [ ] Tenant-scoped list/search/filter/pagination patterns and audit coverage for every admin operation.
+
+### Phase 5 — people and academics
+
+- [ ] Student admission/profile lifecycle, guardians, emergency and medical data access controls, documents, enrollment, promotion, transfer, withdrawal, and history.
+- [ ] CSV/Excel student import with validation and error reporting.
+- [ ] Teacher/employee records, qualifications, subjects/classes, documents, salary structure, and employee attendance/leave records.
+- [ ] Weekly timetable, teacher/classroom availability, conflict detection, and substitute/duty roster.
+
+### Phase 6 — attendance and learning
+
+- [ ] Student and staff attendance entry, correction approvals, summaries, late/leave statuses, and reports.
+- [ ] Homework/materials, student submissions, teacher review and feedback, and parent visibility.
+- [ ] Daily class diary and published parent view.
+- [ ] Exams, schedules, marks entry/approval, grade calculation, results publishing, merit lists, and report cards.
+- [ ] Parent absence notifications; device attendance integrations need a backend bridge and must not be represented as browser-only biometric support.
+
+### Phase 7 — finance and HR
+
+- [ ] Fee structures, student balances, discounts/scholarships/fines, vouchers, receipts, collections, and payment history.
+- [ ] Chart of accounts, income/expenses, cashbook, bank accounts, ledger, receivables/payables, and financial statements.
+- [ ] Transaction approval and audit history.
+- [ ] Salary structures, payroll approvals, advances/loans, payslips, and payment history.
+- [ ] Leave types, applications, approvals, and balances.
+
+### Phase 8 — family and communication
+
+- [ ] Parent/student portals and parent-to-child account links with strict access boundaries.
+- [ ] Attendance, homework, results, fees, diary, and announcements views for linked children.
+- [ ] Complaints/suggestions with assignment, status history, and resolution workflow.
+- [ ] Parent-teacher meetings and communication history.
+- [ ] In-app notification center and preferences; email, SMS, and push provider integrations.
+
+### Phase 9 — reporting and integrations
+
+- [ ] Exportable student, staff, attendance, finance, admissions, and examination reports (CSV, spreadsheet, PDF, print).
+- [ ] Real analytics and dashboard aggregation queries.
+- [ ] S3-compatible private file storage, upload validation, authorization, and document branding.
+- [ ] Queue workers, scheduled jobs, and real-time events for notifications and background tasks.
+- [ ] Device bridge interfaces for QR/RFID/biometric systems and operational integration documentation.
+
+### Phase 10 — hardening and release
+
+- [ ] Complete automated API and UI coverage, including tenant isolation and authorization regressions.
+- [ ] Accessibility review, responsive testing across mobile/tablet/desktop, and consistent loading/error/empty states.
+- [ ] Rate, load, security, dependency, and data-retention reviews.
+- [ ] Production secrets, TLS, backups/restore drills, migrations, monitoring, alerts, and deployment runbooks.
+- [ ] Replace development defaults, document recovery/support procedures, and verify production readiness.
+
+## Technology-stack gaps
+
+- [x] Vue Query dependency is present; adoption in live data screens remains to do.
+- [ ] Add/use shadcn-vue, TanStack Table, VeeValidate, ECharts, and FullCalendar where the corresponding workflows are implemented.
+- [x] BullMQ/Redis and Socket.IO packages are present; queue, Redis connection, and real-time gateway behavior remain unimplemented.
+- [ ] Add end-to-end browser tests and API tests for the newly added institute list/filter/actions.
