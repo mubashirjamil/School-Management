@@ -1,15 +1,55 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common'
-import { InstituteStatus, Prisma } from '@prisma/client'
+import { InstituteStatus, Prisma, SubscriptionStatus } from '@prisma/client'
 import type { Request } from 'express'
 import type { AuthPrincipal } from '../auth/auth.types'
 import { PrismaService } from '../../database/prisma.service'
 import type { UpdateInstituteDto } from './dto/update-institute.dto'
 import type { CreatePlanDto } from './dto/create-plan.dto'
 import type { UpdatePlanDto } from './dto/update-plan.dto'
+import type { UpdatePlatformSettingsDto } from './dto/update-platform-settings.dto'
 
 @Injectable()
 export class PlatformAdminService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async getOverview() {
+    const [instituteGroups, subscriptionGroups, users, recentRegistrations, recentActivity] = await Promise.all([
+      this.prisma.institute.groupBy({ by: ['status'], where: { deletedAt: null }, _count: { _all: true } }),
+      this.prisma.subscription.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.user.count({ where: { status: 'ACTIVE' } }),
+      this.prisma.institute.findMany({ where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 6, select: { id: true, name: true, instituteType: true, status: true, createdAt: true } }),
+      this.prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 8, include: { actor: { select: { fullName: true } } } }),
+    ])
+    const instituteCounts = Object.fromEntries(Object.values(InstituteStatus).map((status) => [status, 0])) as Record<InstituteStatus, number>
+    for (const item of instituteGroups) instituteCounts[item.status] = item._count._all
+    const subscriptionCounts = Object.fromEntries(Object.values(SubscriptionStatus).map((status) => [status, 0])) as Record<SubscriptionStatus, number>
+    for (const item of subscriptionGroups) subscriptionCounts[item.status] = item._count._all
+    return { institutes: instituteCounts, subscriptions: subscriptionCounts, activeUsers: users, recentRegistrations, recentActivity }
+  }
+
+  getSettings() {
+    return this.prisma.platformSettings.findUnique({ where: { id: 1 } })
+  }
+
+  async updateSettings(input: UpdatePlatformSettingsDto, actor: AuthPrincipal, ipAddress?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const settings = await tx.platformSettings.upsert({ where: { id: 1 }, create: { ...input }, update: { ...input } })
+      await tx.auditLog.create({ data: { actorId: actor.userId, action: 'platform.settings.updated', entityType: 'PlatformSettings', entityId: '1', ipAddress, metadata: { fields: Object.keys(input) } } })
+      return settings
+    })
+  }
+
+  async listAuditLogs(input: { action?: string; entityType?: string; page: number; pageSize: number }) {
+    const where: Prisma.AuditLogWhereInput = {
+      ...(input.action ? { action: { contains: input.action, mode: 'insensitive' } } : {}),
+      ...(input.entityType ? { entityType: { contains: input.entityType, mode: 'insensitive' } } : {}),
+    }
+    const [total, items] = await Promise.all([
+      this.prisma.auditLog.count({ where }),
+      this.prisma.auditLog.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (input.page - 1) * input.pageSize, take: input.pageSize, include: { actor: { select: { fullName: true, email: true } } } }),
+    ])
+    return { items, page: input.page, pageSize: input.pageSize, total }
+  }
 
   async getInstitute(id: string) {
     const institute = await this.prisma.institute.findFirst({ where: { id, deletedAt: null }, include: {

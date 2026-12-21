@@ -19,7 +19,7 @@ The foundation and identity slice provide Vue 3 + TypeScript, a NestJS REST API,
 3. Run `npm install`, then `npm run db:generate`, `npm run db:deploy`, and `npm run db:seed`.
 4. Run `npm run dev`.
 
-The frontend is at http://localhost:5173 and the API at http://localhost:3000. API documentation is at `/api/docs`. Universal Admin institute management is available at `/platform/institutes`.
+The frontend is at http://localhost:5173 and the API at http://localhost:3000. API documentation is at `/api/docs`. Universal Admin overview, institutes, plans, platform settings, and audit history are available from the sidebar.
 
 `npm install` creates `package-lock.json`; use `npm ci` for subsequent clean installs. The initial Prisma migration has been applied to the connected development Supabase project. Use `npm run db:migrate` to create a migration after schema changes, and `npm run db:deploy` to apply committed migrations. Dependency advisories are recorded in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) and require review before production use.
 
