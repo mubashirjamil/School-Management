@@ -49,6 +49,8 @@ model Institute {
   roles           Role[]
   subscriptions   Subscription[]
   academicSessions AcademicSession[]
+  schoolClasses    SchoolClass[]
+  subjects         Subject[]
   @@index([status, createdAt])
 }
 
@@ -76,6 +78,7 @@ model Campus {
   address     String?
   createdAt   DateTime @default(now())
   institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  classes     SchoolClass[]
   @@unique([instituteId, code])
   @@index([instituteId])
 }
@@ -171,8 +174,52 @@ model AcademicSession {
   isCurrent   Boolean  @default(false)
   createdAt   DateTime @default(now())
   institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  classes     SchoolClass[]
   @@unique([instituteId, name])
   @@index([instituteId, isCurrent])
+}
+
+model SchoolClass {
+  id                String          @id @default(uuid()) @db.Uuid
+  instituteId       String          @db.Uuid
+  academicSessionId String          @db.Uuid
+  campusId          String?         @db.Uuid
+  name              String
+  code              String
+  sortOrder         Int             @default(0)
+  capacity          Int?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  institute         Institute       @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Cascade)
+  campus            Campus?         @relation(fields: [campusId], references: [id], onDelete: SetNull)
+  sections          Section[]
+  @@unique([instituteId, academicSessionId, code])
+  @@index([instituteId, academicSessionId])
+}
+
+model Section {
+  id          String      @id @default(uuid()) @db.Uuid
+  classId     String      @db.Uuid
+  name        String
+  code        String
+  capacity    Int?
+  createdAt   DateTime    @default(now())
+  schoolClass SchoolClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  @@unique([classId, code])
+  @@index([classId])
+}
+
+model Subject {
+  id          String    @id @default(uuid()) @db.Uuid
+  instituteId String    @db.Uuid
+  name        String
+  code        String
+  category    String    @default("CORE")
+  createdAt   DateTime  @default(now())
+  institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  @@unique([instituteId, code])
+  @@index([instituteId])
 }
 
 model RefreshToken {

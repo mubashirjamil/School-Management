@@ -11,6 +11,7 @@ export const permissionCatalog = [
   ['fees.collect', 'Record fee payments'],
   ['reports.export', 'Export reports'],
   ['users.manage', 'Manage institute users and roles'],
+  ['school.settings.manage', 'Manage school settings, campuses, academic sessions, classes and subjects'],
   ['platform.institutes.approve', 'Approve institute registrations'],
   ['platform.institutes.reject', 'Reject institute registrations'],
   ['platform.institutes.view', 'View platform institute records'],
