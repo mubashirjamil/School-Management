@@ -85,7 +85,7 @@ Environment: copy `.env.example` → `.env`. `DATABASE_URL` points at the Supaba
 | --- | --- |
 | `npm run typecheck` | Passes (run `npm run db:generate` first after pulling schema changes) |
 | `npm run lint` | Passes |
-| `npm test` | 9 suites / 24 tests pass |
+| `npm test` | 12 suites / 46 tests pass |
 | Database vs schema | No drift since C0.1 (`prisma migrate diff --exit-code` returns 0; 2 migrations applied) |
 | Permissions in DB vs catalog | 25 / 25 since C0.1 (seed upserts the catalog) |
 | Database exposure | Fixed by C0.0: app tables are in schema `school`; `anon`/`authenticated` have no USAGE on it (verified). |
@@ -101,20 +101,22 @@ Environment: copy `.env.example` → `.env`. `DATABASE_URL` points at the Supaba
 | Auth | `modules/auth/*` | Register institute, login, refresh rotation (hashed opaque tokens, reuse detection), logout, logout-all, `/auth/me`, `/auth/plans`. Global guards: Throttler → `JwtAuthGuard` → `TenantMembershipGuard` → `PermissionsGuard`. `@Public()`, `@RequirePermissions()`, `@AllowPendingInstitute()` in `common/auth-metadata.ts` |
 | Tenant context | `common/tenant-context*.ts` | `AsyncLocalStorage` holds `{instituteId, userId}`; **not yet used** to auto-scope Prisma queries |
 | Platform admin | `modules/institutes/platform-*.ts`, `platform-admin.service.ts` | Institutes list/detail/edit/approve/reject/suspend/activate; plans CRUD; subscriptions list/edit; overview metrics; platform settings; audit log viewer |
-| School admin | `modules/institutes/school-admin.*` | Settings get/patch; campuses, sessions, classes, subjects list/create/delete; set current session. **Bodies are untyped `Record<string, unknown>`** (bypasses DTO validation), **hard deletes**, no section endpoints. Fixed by C0.2 |
+| School settings | `modules/institutes/school-admin.*` | `GET/PATCH /api/school-admin/settings` |
+| Academics | `modules/academics/*` | Campuses, sessions, classes, sections, subjects: paginated list, get, create, update, soft delete, set current session. **Use this module as the template for new school-scoped modules** |
+| Shared API building blocks | `common/audit`, `common/pagination`, `common/validation/fields.ts`, `common/request-context.ts`, `database/institute-transaction.ts` | See 4.2, 4.4 and 4.5 |
 | Health | `modules/health/*` | `GET /api/health` (public) |
 
 **Database** (`apps/api/prisma/schema.prisma`, Postgres on Supabase, schema `school`)
 
 Models: `Institute`, `User`, `Campus`, `Membership`, `Role`, `Permission`, `RolePermission`, `UserRole`, `Plan`, `Subscription`, `AcademicSession`, `SchoolClass`, `Section`, `Subject`, `RefreshToken`, `AuditLog`, `PlatformSettings`.
-Since C0.1: `Section` carries `instituteId` with a composite foreign key `(classId, instituteId)` → `SchoolClass(id, instituteId)`, so a section can never point at another school's class; `Campus`, `AcademicSession`, `SchoolClass`, `Section`, `Subject` have `deletedAt`; tenant tables use `ON DELETE RESTRICT` from `Institute` (and session → class, class → section), so deleting a record still in use fails instead of cascading. Soft-delete filtering in queries arrives with C0.2.
+Since C0.1: `Section` carries `instituteId` with a composite foreign key `(classId, instituteId)` → `SchoolClass(id, instituteId)`, so a section can never point at another school's class; `Campus`, `AcademicSession`, `SchoolClass`, `Section`, `Subject` have `deletedAt`; tenant tables use `ON DELETE RESTRICT` from `Institute` (and session → class, class → section), so deleting a record still in use fails instead of cascading. Queries filter `deletedAt: null` explicitly until C1.1. Uniqueness on soft-deletable tables uses **partial unique indexes** (`WHERE "deletedAt" IS NULL`) written by hand in migrations and noted as comments in `schema.prisma`; Prisma ignores them, so never add a matching `@@unique`.
 
 **Frontend** (`apps/web/src`)
 
 - Vue 3 + Vite + TypeScript + Pinia + Vue Router + Tailwind 3 + Axios + Zod + Lucide + `@tanstack/vue-query` (installed, used in a few views).
 - Views: `LoginView`, `RegisterView`, `DashboardView` (app shell, sidebar), `DashboardHomeView`/`PlatformDashboardView`, `PlatformInstitutesView`, `PlatformInstituteDetailView`, `PlatformPlansView`, `PlatformSubscriptionsView`, `PlatformSettingsView`, `PlatformAuditView`.
 - `ModulePage.vue` is a **placeholder** for `/students`, `/teachers`, `/academics`, `/attendance`, `/finance`, `/reports`, `/settings` ("scheduled for a later phase"). This breaks Spec §25 rules 2–3; fixed by C0.6.
-- Not present yet: `components/` folder, shadcn-vue, TanStack Table, VeeValidate, ECharts, FullCalendar, dark mode, public marketing site, any school-admin screens.
+- Not present yet: TanStack Table, VeeValidate, ECharts, FullCalendar, dark mode, public marketing site, any school-admin screens.
 
 **Shared** (`packages/shared/src/index.ts`): `platformRoles` list and `ApiHealth` type only.
 
@@ -161,7 +163,7 @@ modules/students/
 ### 4.2 Multi-tenancy rules (Spec §3, §23)
 
 - Every institute-owned table has `instituteId String @db.Uuid`, a relation to `Institute`, and `@@index([instituteId, ...])`. This includes child tables like `Section` (denormalise `instituteId` onto children; do not rely on joins).
-- The tenant ID comes from `AuthPrincipal.instituteId` (set by `TenantMembershipGuard` from the database). Never read `instituteId` from request bodies, query strings or route params.
+- In services, get the tenant ID from `currentInstituteId()` (`common/request-context.ts`), which carries the verified `AuthPrincipal.instituteId`. For setup-data writes with "check, then write" rules use `InstituteTransaction.run()`, which also locks the school row; do not use it for high-volume writes. Never read `instituteId` from request bodies, query strings or route params.
 - Every query on a tenant table filters by `instituteId`. Until C1.1 lands, do it explicitly (`where: { id, instituteId }`); `findUnique({ where: { id } })` on tenant tables is a bug.
 - Lookups of foreign IDs in a body (e.g. `classId`) must be verified as belonging to the same institute before use (pattern: `school-admin.service.ts` → `academicSessionId` check).
 - Unique constraints on tenant tables are composite with `instituteId` (e.g. `@@unique([instituteId, admissionNumber])`).
@@ -175,7 +177,7 @@ modules/students/
 
 ### 4.4 Audit, soft delete, timestamps
 
-- Use the shared `AuditService.record({ action, entityType, entityId, metadata })` (created in C0.2); action names are `<area>.<entity>.<verb>` e.g. `students.student.created`.
+- Use the shared `AuditService.record({ action, entityType, entityId, metadata }, tx)`; actor, school and IP come from the request context, and passing `tx` commits the entry with the change. For PATCH metadata use `changedFields(input)`; action names are `<area>.<entity>.<verb>` e.g. `students.student.created`.
 - Soft delete (`deletedAt DateTime?` + filtered out by default) for: institutes, users, students, guardians, employees, classes, sections, subjects, fee/finance records, exams, documents. Hard delete only for pure join rows and drafts that never left draft state.
 - Financial records are **never** deleted or edited after approval; corrections are reversing entries.
 - Every table: `createdAt`, and `updatedAt` where rows are mutable.
@@ -189,6 +191,9 @@ modules/students/
 
 ### 4.6 Frontend conventions
 
+- **Modals:** always `components/app/AppModal.vue`. **Deletes:** always `DeleteDialog.vue`. Other confirmations: `ConfirmDialog.vue`. Never `window.confirm` or a hand-made overlay.
+- **New page:** lazy route (`() => import(...)`), its own skeleton in `components/skeletons/` registered in `index.ts`, and that name in the route's `meta.skeleton`. The page shows the same `<PageSkeleton>` while its data loads.
+- **Badges and selects:** `StatusBadge` / `ui/badge` and `AppSelect` / `ui/select`; no native `<select>`.
 - Folder layout (created in C0.5):
   ```
   apps/web/src/
@@ -243,12 +248,12 @@ Phases 5–11 mostly depend on Phase 4 (classes/sections/subjects, roles) and Ph
 
 | ID | Title | Depends on | Status |
 | --- | --- | --- | --- |
-| C0.0 | **Urgent:** stop exposing app tables through Supabase's Data API | — | [x] done (2026-12-22, uncommitted) |
-| C0.1 | Fix schema drift: migrate classes/sections/subjects, reseed permissions | — | [x] done (2026-12-22, uncommitted) |
-| C0.2 | Typed school-admin API, shared pagination, AuditService, sections, soft delete | C0.1 | [ ] todo |
-| C0.3 | Permission catalog v2 + default role templates for all 8 school roles | C0.2 | [ ] todo |
+| C0.0 | **Urgent:** stop exposing app tables through Supabase's Data API | — | [x] done (a01b714) |
+| C0.1 | Fix schema drift: migrate classes/sections/subjects, reseed permissions | — | [x] done (a01b714) |
+| C0.2 | Typed school-admin API, shared pagination, AuditService, sections, soft delete | C0.1 | [x] done (2026-12-22) |
+| C0.3 | Permission catalog v2 + default role templates for all 8 school roles | C0.2 | [x] done |
 | C0.4 | Integration test harness + cross-tenant test template | C0.2 | [ ] todo |
-| C0.5 | Frontend foundation: shadcn-vue, theme/dark mode, layouts, shared components | — | [ ] todo |
+| C0.5 | Frontend foundation: shadcn-vue, theme/dark mode, layouts, shared components | — | [~] in progress |
 | C0.6 | Permission-aware routing & navigation; remove placeholder pages | C0.3, C0.5 | [ ] todo |
 | C0.7 | Realistic development seed data (demo school with every role) | C0.3 | [ ] todo |
 | C1.1 | Prisma tenant-scoping extension | C0.4 | [ ] todo |
@@ -347,7 +352,7 @@ Each chunk lists: **Spec** sections · **Depends on** · **Touches** (main paths
 - **Done when:** the SQL above returns `false`/`false` (or RLS blocks reads), the app still logs in, and `.env.example`/README describe the chosen setup.
 
 #### C0.1 — Fix schema drift: migrate classes/sections/subjects, reseed permissions
-- **Status:** [x] done (2026-12-22, not yet committed). Migration `20261222120000_c0_1_academic_structure`. Verified: drift check exit 0, `migrate status` up to date, 25/25 permissions, `SchoolClass`/`Section`/`Subject` queryable, API boots, unit tests for the delete rules. Extra over the original scope: composite FK `Section(classId, instituteId)` → `SchoolClass(id, instituteId)`, and deletes blocked by `RESTRICT` now return **409** instead of 500 (`school-admin.service.ts`). Not verified over HTTP as a school admin because the database has no school yet (C0.7 adds a demo school).
+- **Status:** [x] done (a01b714). Migration `20261222120000_c0_1_academic_structure`. Verified: drift check exit 0, `migrate status` up to date, 25/25 permissions, `SchoolClass`/`Section`/`Subject` queryable, API boots, unit tests for the delete rules. Extra over the original scope: composite FK `Section(classId, instituteId)` → `SchoolClass(id, instituteId)`, and deletes blocked by `RESTRICT` now return **409** instead of 500 (`school-admin.service.ts`). Not verified over HTTP as a school admin because the database has no school yet (C0.7 adds a demo school).
 - **Spec:** §3, §11, §23 · **Depends on:** — · **Touches:** `apps/api/prisma/*`, `prisma/seed.ts`
 - **Build**
   1. Add `instituteId` (+ relation, + `@@index([instituteId])`) to `Section`; make its unique `@@unique([instituteId, classId, code])`.
@@ -359,7 +364,7 @@ Each chunk lists: **Spec** sections · **Depends on** · **Touches** (main paths
 - **Not in this chunk:** endpoint changes (C0.2).
 
 #### C0.2 — Typed school-admin API, shared pagination, AuditService, sections, soft delete
-- **Status:** [ ] todo
+- **Status:** [x] done (2026-12-22). Everything moved from `/api/school-admin/*` to `/api/academics/{campuses,sessions,classes,classes/:classId/sections,subjects}`; only `/api/school-admin/settings` stays (the web app used none of the old URLs). Extra over the original scope: unique codes/names apply to live rows only and the database allows one live current session per school (partial indexes), and setup writes lock the school row so checks are race-safe. Verified with 46 unit tests and 23 live checks against Supabase, including cross-tenant access. Permissions still use the single `school.settings.manage` key until C0.3.
 - **Spec:** §3, §11, §24, §25.4–5 · **Depends on:** C0.1 · **Touches:** `modules/institutes/school-admin.*`, new `common/audit/*`, `common/pagination/*`, `packages/shared`
 - **Build**
   1. `common/pagination/pagination-query.dto.ts` (`page`, `pageSize`, `search`, `sort`) + `paginate()` helper returning `{ items, total, page, pageSize }`; the matching `Paginated<T>` type in `packages/shared`.
@@ -373,7 +378,7 @@ Each chunk lists: **Spec** sections · **Depends on** · **Touches** (main paths
 - **Not in this chunk:** UI (C4.2, C4.3).
 
 #### C0.3 — Permission catalog v2 + default role templates
-- **Status:** [ ] todo
+- **Status:** [x] done (2026-12-23). 143 school keys come from `permissionAreas`, and `PermissionKey` makes a mistyped `@RequirePermissions` a compile error. Academics routes use `campuses.*`, `sessions.*`, `classes.*` (sections too) and `subjects.*`. Decisions: actions never imply each other; parents and students hold only `portal.*` keys (plus announcements and notifications), never the staff keys, so guard their endpoints with `portal.*`; `attendance.mark` → `attendance.create` and `fees.collect` → `payments.create` were renamed in place. `npm run db:seed` (`sync-permissions.ts`) adds new keys and missing roles and grants **new** keys to existing roles, but never hands back a key a school removed. Run the seed when deploying, before the new API serves traffic.
 - **Spec:** §1, §8 · **Depends on:** C0.2 · **Touches:** `modules/auth/permission-catalog.ts`, new `modules/auth/role-templates.ts`, `auth.service.ts` (registration), `prisma/seed.ts`
 - **Build**
   1. Restructure the catalog as `{ area, actions[] }` generating `<area>.<action>` keys for all areas in this plan: `dashboard, school.settings, campuses, sessions, classes, subjects, users, roles, students, students.medical, guardians, employees, timetable, attendance, homework, diary, exams, questions, marks, results, fees, vouchers, payments, accounts, expenses, payroll, leave, complaints, announcements, notifications, reports, documents` with the 8 spec actions where meaningful. Keep existing keys working (or migrate them).
@@ -393,7 +398,7 @@ Each chunk lists: **Spec** sections · **Depends on** · **Touches** (main paths
 - **Done when:** `npm run test:int` passes locally and leaves `school` (dev) data untouched; docs in this file's §4.7 are accurate.
 
 #### C0.5 — Frontend foundation
-- **Status:** [ ] todo
+- **Status:** [~] in progress (2026-12-23). Done: shadcn-vue (Tailwind 3 `new-york` files; the CLI's newest output uses Tailwind 4 `w-(--x)` syntax, which must become `w-[--x]`), light and dark tokens, `layouts/AppLayout.vue`, toasts, lazy routes with one skeleton per page, all existing pages migrated, and `components/app/`: `AppModal`, `ConfirmDialog`, `DeleteDialog`, `AppSelect`, `StatusBadge`, `PageHeader`, `StatCard`, `FormField`, `SearchInput`, `TablePagination`, `EmptyState`, `ErrorState`. Remaining: dark-mode toggle, VeeValidate, TanStack `DataTable`, ECharts, FullCalendar, `Drawer`/`MoneyText`/`DateText`, Vue Query defaults, Vitest.
 - **Spec:** §2, §4, §25.6–7, §25.16 · **Depends on:** — (can start in parallel with C0.1) · **Touches:** `apps/web/*` (package.json, tailwind config, `src/components`, `src/layouts`, `src/lib`, `src/main.ts`, `DashboardView.vue`)
 - **Build**
   1. Install and configure **shadcn-vue** (Tailwind CSS variables), **VeeValidate** + `@vee-validate/zod`, **@tanstack/vue-table**, **vue-echarts + echarts**, **@fullcalendar/vue3** (+ daygrid/timegrid/interaction), **vue-sonner** (toasts), **Vitest** + `@vue/test-utils`.

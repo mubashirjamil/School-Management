@@ -1,2 +1,51 @@
+import animate from 'tailwindcss-animate'
+
+const token = (name) => `hsl(var(--${name}) / <alpha-value>)`
+
 /** @type {import('tailwindcss').Config} */
-export default { content: ['./index.html', './src/**/*.{vue,ts}'], theme: { extend: { colors: { ink: '#172033', brand: '#4f46e5' } } }, plugins: [] }
+export default {
+  darkMode: 'class',
+  content: ['./index.html', './src/**/*.{vue,ts}'],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['"DM Sans"', 'system-ui', 'sans-serif'],
+        heading: ['Manrope', '"DM Sans"', 'sans-serif'],
+      },
+      colors: {
+        border: token('border'),
+        input: token('input'),
+        ring: token('ring'),
+        background: token('background'),
+        foreground: token('foreground'),
+        canvas: token('canvas'),
+        primary: { DEFAULT: token('primary'), foreground: token('primary-foreground') },
+        secondary: { DEFAULT: token('secondary'), foreground: token('secondary-foreground') },
+        destructive: { DEFAULT: token('destructive'), foreground: token('destructive-foreground') },
+        success: { DEFAULT: token('success'), foreground: token('success-foreground') },
+        warning: { DEFAULT: token('warning'), foreground: token('warning-foreground') },
+        muted: { DEFAULT: token('muted'), foreground: token('muted-foreground') },
+        accent: { DEFAULT: token('accent'), foreground: token('accent-foreground') },
+        popover: { DEFAULT: token('popover'), foreground: token('popover-foreground') },
+        card: { DEFAULT: token('card'), foreground: token('card-foreground') },
+        sidebar: {
+          DEFAULT: token('sidebar'),
+          foreground: token('sidebar-foreground'),
+          primary: token('sidebar-primary'),
+          'primary-foreground': token('sidebar-primary-foreground'),
+          accent: token('sidebar-accent'),
+          'accent-foreground': token('sidebar-accent-foreground'),
+          border: token('sidebar-border'),
+          ring: token('sidebar-ring'),
+        },
+      },
+      borderRadius: {
+        xl: 'calc(var(--radius) + 4px)',
+        lg: 'var(--radius)',
+        md: 'calc(var(--radius) - 2px)',
+        sm: 'calc(var(--radius) - 4px)',
+      },
+    },
+  },
+  plugins: [animate],
+}

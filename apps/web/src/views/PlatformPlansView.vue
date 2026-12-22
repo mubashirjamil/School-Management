@@ -1,284 +1,369 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { BadgeCheck, CirclePlus, Pencil, X } from 'lucide-vue-next'
+import { BadgeCheck, CirclePlus, Pencil } from 'lucide-vue-next'
+import { toast } from 'vue-sonner'
+import AppModal from '@/components/app/AppModal.vue'
+import ConfirmDialog from '@/components/app/ConfirmDialog.vue'
+import EmptyState from '@/components/app/EmptyState.vue'
+import ErrorState from '@/components/app/ErrorState.vue'
+import FormField from '@/components/app/FormField.vue'
+import PageHeader from '@/components/app/PageHeader.vue'
+import StatCard from '@/components/app/StatCard.vue'
+import StatusBadge from '@/components/app/StatusBadge.vue'
+import PageSkeleton from '@/components/skeletons/PageSkeleton.vue'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
 import { apiClient } from '@/lib/api'
+import { apiErrorMessage } from '@/lib/errors'
+import { formatPrice } from '@/lib/format'
 
 type Plan = { id: string; name: string; monthlyPrice: string; yearlyPrice: string; trialDays: number; studentLimit: number | null; teacherLimit: number | null; campusLimit: number | null; storageLimitMb: number | null; features: string[]; isActive: boolean; _count: { subscriptions: number } }
-type PlanLimitInput = number | null | string
-type PlanForm = { name: string; monthlyPrice: number; yearlyPrice: number; trialDays: number; studentLimit: PlanLimitInput; teacherLimit: PlanLimitInput; campusLimit: PlanLimitInput; storageLimitMb: PlanLimitInput; featuresText: string; isActive: boolean }
+type LimitKey = 'studentLimit' | 'teacherLimit' | 'campusLimit' | 'storageLimitMb'
+type PlanForm = { name: string; monthlyPrice: number | string; yearlyPrice: number | string; trialDays: number | string; featuresText: string; isActive: boolean } & Record<LimitKey, number | string>
+
+const limits: Array<{ key: LimitKey; label: string; unit: string }> = [
+  { key: 'studentLimit', label: 'Student limit', unit: 'students' },
+  { key: 'teacherLimit', label: 'Teacher limit', unit: 'teachers' },
+  { key: 'campusLimit', label: 'Campus limit', unit: 'campuses' },
+  { key: 'storageLimitMb', label: 'Storage limit (MB)', unit: 'MB storage' },
+]
+const blank: PlanForm = { name: '', monthlyPrice: 0, yearlyPrice: 0, trialDays: 14, studentLimit: '', teacherLimit: '', campusLimit: 1, storageLimitMb: 1024, featuresText: '', isActive: true }
+
 const plans = ref<Plan[]>([])
-const loading = ref(false)
-const saving = ref(false)
+const loading = ref(true)
+const loaded = ref(false)
 const error = ref('')
-const notice = ref('')
 const editorOpen = ref(false)
 const editingId = ref('')
-const form = reactive<PlanForm>({ name: '', monthlyPrice: 0, yearlyPrice: 0, trialDays: 14, studentLimit: null, teacherLimit: null, campusLimit: 1, storageLimitMb: 1024, featuresText: '', isActive: true })
+const saving = ref(false)
+const saveError = ref('')
+const form = reactive<PlanForm>({ ...blank })
 const activePlans = computed(() => plans.value.filter(plan => plan.isActive).length)
-function nullableLimit(value: PlanLimitInput) { return value === null || value === '' ? null : Number(value) }
+const subscribers = computed(() => plans.value.reduce((sum, plan) => sum + plan._count.subscriptions, 0))
+const trialPlans = computed(() => plans.value.filter(plan => plan.trialDays > 0).length)
+function nullableLimit(value: number | string) { return value === '' ? null : Number(value) }
+function limitLabel(value: number | null, unit: string) { return `${value === null ? 'Unlimited' : value.toLocaleString()} ${unit}` }
 
-function resetForm() {
-  Object.assign(form, { name: '', monthlyPrice: 0, yearlyPrice: 0, trialDays: 14, studentLimit: null, teacherLimit: null, campusLimit: 1, storageLimitMb: 1024, featuresText: '', isActive: true })
-  editingId.value = ''
-}
-function edit(plan: Plan) {
-  editingId.value = plan.id
-  Object.assign(form, { name: plan.name, monthlyPrice: Number(plan.monthlyPrice), yearlyPrice: Number(plan.yearlyPrice), trialDays: plan.trialDays, studentLimit: plan.studentLimit, teacherLimit: plan.teacherLimit, campusLimit: plan.campusLimit, storageLimitMb: plan.storageLimitMb, featuresText: plan.features.join(', '), isActive: plan.isActive })
-  editorOpen.value = true
-}
 async function load() {
   loading.value = true
   error.value = ''
   try {
     const { data } = await apiClient.get<Plan[]>('/platform/plans')
     plans.value = data
+    loaded.value = true
   } catch {
     error.value = 'Could not load subscription plans.'
   } finally {
     loading.value = false
   }
 }
+function openEditor(plan?: Plan) {
+  editingId.value = plan?.id ?? ''
+  saveError.value = ''
+  Object.assign(form, plan
+    ? { name: plan.name, monthlyPrice: Number(plan.monthlyPrice), yearlyPrice: Number(plan.yearlyPrice), trialDays: plan.trialDays, studentLimit: plan.studentLimit ?? '', teacherLimit: plan.teacherLimit ?? '', campusLimit: plan.campusLimit ?? '', storageLimitMb: plan.storageLimitMb ?? '', featuresText: plan.features.join(', '), isActive: plan.isActive }
+    : blank)
+  editorOpen.value = true
+}
 async function save() {
-  error.value = ''
-  notice.value = ''
   saving.value = true
+  saveError.value = ''
   const payload = { name: form.name.trim(), monthlyPrice: Number(form.monthlyPrice), yearlyPrice: Number(form.yearlyPrice), trialDays: Number(form.trialDays), studentLimit: nullableLimit(form.studentLimit), teacherLimit: nullableLimit(form.teacherLimit), campusLimit: nullableLimit(form.campusLimit), storageLimitMb: nullableLimit(form.storageLimitMb), features: form.featuresText.split(',').map(feature => feature.trim()).filter(Boolean), isActive: form.isActive }
   try {
     if (editingId.value) await apiClient.patch(`/platform/plans/${editingId.value}`, payload)
     else await apiClient.post('/platform/plans', payload)
-    notice.value = editingId.value ? 'Plan updated.' : 'Plan created.'
+    toast.success(editingId.value ? 'Plan updated.' : 'Plan created.')
     editorOpen.value = false
-    resetForm()
-    await load()
-  } catch {
-    error.value = 'Could not save this plan. Check the fields and make sure the name is unique.'
+    void load()
+  } catch (cause) {
+    saveError.value = apiErrorMessage(cause, 'Could not save this plan. Check the fields and make sure the name is unique.')
   } finally {
     saving.value = false
   }
 }
-async function toggle(plan: Plan) {
-  if (!window.confirm(`${plan.isActive ? 'Deactivate' : 'Activate'} the ${plan.name} plan?`)) return
-  error.value = ''
-  notice.value = ''
-  try {
-    await apiClient.patch(`/platform/plans/${plan.id}`, { isActive: !plan.isActive })
-    notice.value = `${plan.name} is now ${plan.isActive ? 'inactive' : 'active'}.`
-    await load()
-  } catch {
-    error.value = 'Could not change the plan status.'
-  }
+
+const confirmOpen = ref(false)
+const toggling = ref<Plan | null>(null)
+function askToggle(plan: Plan) { toggling.value = { ...plan }; confirmOpen.value = true }
+async function toggle() {
+  const plan = toggling.value
+  if (!plan) return
+  await apiClient.patch(`/platform/plans/${plan.id}`, { isActive: !plan.isActive })
+  toast.success(`${plan.name} is now ${plan.isActive ? 'inactive' : 'active'}.`)
+  void load()
 }
-function limitLabel(value: number | null, unit: string) { return value === null ? 'Unlimited' : `${value.toLocaleString()} ${unit}` }
-onMounted(() => { void load() })
+onMounted(load)
 </script>
 
 <template>
-  <div class="page-heading">
-    <div>
-      <p class="eyebrow">
-        UNIVERSAL ADMIN
-      </p><h1>Subscription plans</h1><p class="heading-sub">
-        Set pricing, trials, limits, and feature access for schools.
-      </p>
-    </div>
-    <button
-      class="primary-btn"
-      @click="resetForm(); editorOpen = true"
+  <PageSkeleton
+    v-if="loading && !loaded"
+    name="plans"
+  />
+  <div v-else>
+    <PageHeader
+      eyebrow="Universal admin"
+      title="Subscription plans"
+      description="Set pricing, trials, limits, and feature access for schools."
     >
-      <CirclePlus :size="16" />New plan
-    </button>
-  </div>
-  <div class="platform-stat-grid">
-    <article class="platform-stat">
-      <span>All plans</span><strong>{{ plans.length }}</strong><small>Including archived plans</small>
-    </article>
-    <article class="platform-stat active">
-      <span>Active plans</span><strong>{{ activePlans }}</strong><small>Available for registration</small>
-    </article>
-    <article class="platform-stat">
-      <span>Subscribers</span><strong>{{ plans.reduce((sum, plan) => sum + plan._count.subscriptions, 0) }}</strong><small>Current and historical</small>
-    </article>
-    <article class="platform-stat">
-      <span>Trial options</span><strong>{{ plans.filter(plan => plan.trialDays > 0).length }}</strong><small>Plans with a free trial</small>
-    </article>
-  </div>
-  <p
-    v-if="notice"
-    class="platform-notice"
-    role="status"
-  >
-    {{ notice }}
-  </p>
-  <p
-    v-if="error"
-    class="platform-error"
-    role="alert"
-  >
-    {{ error }}
-  </p>
-  <section
-    v-if="loading"
-    class="panel platform-loading"
-  >
-    Loading plans…
-  </section>
-  <section
-    v-else-if="!plans.length"
-    class="panel platform-empty"
-  >
-    <BadgeCheck :size="24" /><strong>No subscription plans yet</strong><span>Create a plan before schools register.</span>
-  </section>
-  <div
-    v-else
-    class="platform-plan-grid"
-  >
-    <article
-      v-for="plan in plans"
-      :key="plan.id"
-      class="panel plan-admin-card"
-    >
-      <div class="plan-admin-top">
-        <div>
-          <span
-            class="plan-status"
-            :class="{ inactive: !plan.isActive }"
-          >{{ plan.isActive ? 'Active' : 'Inactive' }}</span><h2>{{ plan.name }}</h2>
-        </div><button
-          class="icon-btn"
-          :aria-label="`Edit ${plan.name}`"
-          @click="edit(plan)"
+      <template #actions>
+        <Button @click="openEditor()">
+          <CirclePlus />New plan
+        </Button>
+      </template>
+    </PageHeader>
+    <ErrorState
+      v-if="error"
+      class="mb-5"
+      :message="error"
+      @retry="load"
+    />
+    <template v-if="loaded">
+      <div class="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard
+          label="All plans"
+          :value="plans.length"
+          hint="Including inactive plans"
+        />
+        <StatCard
+          label="Active plans"
+          :value="activePlans"
+          hint="Available for registration"
+          tone="success"
+        />
+        <StatCard
+          label="Subscribers"
+          :value="subscribers"
+          hint="Current and historical"
+        />
+        <StatCard
+          label="Trial options"
+          :value="trialPlans"
+          hint="Plans with a free trial"
+        />
+      </div>
+      <Card v-if="!plans.length">
+        <EmptyState
+          :icon="BadgeCheck"
+          title="No subscription plans yet"
+          description="Create a plan before schools register."
         >
-          <Pencil :size="16" />
-        </button>
-      </div>
-      <div class="plan-prices">
-        <div><strong>${{ Number(plan.monthlyPrice).toFixed(2) }}</strong><span>/ month</span></div><div><strong>${{ Number(plan.yearlyPrice).toFixed(2) }}</strong><span>/ year</span></div>
-      </div>
-      <p class="plan-admin-trial">
-        {{ plan.trialDays }} trial days · {{ plan._count.subscriptions }} subscriptions
-      </p>
-      <ul class="plan-limit-list">
-        <li>{{ limitLabel(plan.studentLimit, 'students') }}</li><li>{{ limitLabel(plan.teacherLimit, 'teachers') }}</li><li>{{ limitLabel(plan.campusLimit, 'campuses') }}</li><li>{{ limitLabel(plan.storageLimitMb, 'MB storage') }}</li>
-      </ul>
-      <div class="plan-feature-list">
-        <span
-          v-for="feature in plan.features"
-          :key="feature"
-        >{{ feature }}</span><small v-if="!plan.features.length">No feature flags configured</small>
-      </div>
-      <button
-        class="plan-toggle"
-        :class="{ deactivate: plan.isActive }"
-        @click="toggle(plan)"
+          <Button @click="openEditor()">
+            <CirclePlus />New plan
+          </Button>
+        </EmptyState>
+      </Card>
+      <div
+        v-else
+        class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
       >
-        {{ plan.isActive ? 'Deactivate plan' : 'Activate plan' }}
-      </button>
-    </article>
-  </div>
-
-  <div
-    v-if="editorOpen"
-    class="plan-editor-scrim"
-    @click.self="editorOpen = false"
-  >
-    <section
-      class="plan-editor"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="editingId ? 'Edit plan' : 'Create plan'"
-    >
-      <div class="plan-editor-head">
-        <div>
-          <p class="eyebrow">
-            PLATFORM BILLING
-          </p><h2>{{ editingId ? 'Edit plan' : 'Create plan' }}</h2>
-        </div><button
-          class="icon-btn"
-          aria-label="Close editor"
-          @click="editorOpen = false"
+        <Card
+          v-for="plan in plans"
+          :key="plan.id"
+          class="flex flex-col"
         >
-          <X :size="18" />
-        </button>
+          <CardHeader class="flex-row items-start justify-between gap-3">
+            <div class="space-y-2">
+              <CardTitle class="text-lg">
+                {{ plan.name }}
+              </CardTitle><StatusBadge :status="plan.isActive ? 'ACTIVE' : 'INACTIVE'" />
+            </div>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              :aria-label="`Edit ${plan.name}`"
+              @click="openEditor(plan)"
+            >
+              <Pencil />
+            </Button>
+          </CardHeader>
+          <CardContent class="flex-1 space-y-5 text-sm">
+            <div class="flex flex-wrap gap-x-6 gap-y-2">
+              <p><span class="font-heading text-2xl font-bold">{{ formatPrice(plan.monthlyPrice) }}</span> <span class="text-muted-foreground">/ month</span></p>
+              <p><span class="font-heading text-2xl font-bold">{{ formatPrice(plan.yearlyPrice) }}</span> <span class="text-muted-foreground">/ year</span></p>
+            </div>
+            <p class="text-muted-foreground">
+              {{ plan.trialDays }} trial days · {{ plan._count.subscriptions }} {{ plan._count.subscriptions === 1 ? 'subscription' : 'subscriptions' }}
+            </p>
+            <ul class="grid grid-cols-2 gap-2 border-y py-4">
+              <li
+                v-for="limit in limits"
+                :key="limit.key"
+              >
+                {{ limitLabel(plan[limit.key], limit.unit) }}
+              </li>
+            </ul>
+            <div class="flex flex-wrap gap-1.5">
+              <Badge
+                v-for="feature in plan.features"
+                :key="feature"
+                variant="secondary"
+              >
+                {{ feature }}
+              </Badge>
+              <span
+                v-if="!plan.features.length"
+                class="text-muted-foreground"
+              >No feature flags configured</span>
+            </div>
+          </CardContent>
+          <CardFooter>
+            <Button
+              variant="outline"
+              class="w-full"
+              :class="{ 'text-destructive hover:text-destructive': plan.isActive }"
+              @click="askToggle(plan)"
+            >
+              {{ plan.isActive ? 'Deactivate plan' : 'Activate plan' }}
+            </Button>
+          </CardFooter>
+        </Card>
       </div>
+    </template>
+
+    <AppModal
+      v-model:open="editorOpen"
+      :title="editingId ? 'Edit plan' : 'Create plan'"
+      description="Pricing, trial and limits. Leave a limit empty for unlimited."
+      size="lg"
+      :busy="saving"
+    >
       <form
-        class="plan-edit-form"
+        id="plan-form"
+        class="grid gap-5 sm:grid-cols-2"
         @submit.prevent="save"
       >
-        <label class="wide-field">Plan name<input
-          v-model.trim="form.name"
-          required
-          maxlength="80"
-          placeholder="Growth"
-        ></label>
-        <label>Monthly price<input
-          v-model.number="form.monthlyPrice"
-          required
-          type="number"
-          min="0"
-          step="0.01"
-        ></label>
-        <label>Yearly price<input
-          v-model.number="form.yearlyPrice"
-          required
-          type="number"
-          min="0"
-          step="0.01"
-        ></label>
-        <label>Trial days<input
-          v-model.number="form.trialDays"
-          required
-          type="number"
-          min="0"
-          max="365"
-        ></label>
-        <label>Student limit<input
-          v-model.number="form.studentLimit"
-          type="number"
-          min="1"
-          placeholder="Unlimited"
-        ></label>
-        <label>Teacher limit<input
-          v-model.number="form.teacherLimit"
-          type="number"
-          min="1"
-          placeholder="Unlimited"
-        ></label>
-        <label>Campus limit<input
-          v-model.number="form.campusLimit"
-          type="number"
-          min="1"
-          placeholder="Unlimited"
-        ></label>
-        <label>Storage limit (MB)<input
-          v-model.number="form.storageLimitMb"
-          type="number"
-          min="1"
-          placeholder="Unlimited"
-        ></label>
-        <label class="wide-field">Feature flags<input
-          v-model.trim="form.featuresText"
-          placeholder="students, attendance, academics"
-        ><small>Separate features with commas.</small></label>
-        <label class="plan-checkbox"><input
-          v-model="form.isActive"
-          type="checkbox"
-        >Available for new registrations</label>
-        <div class="plan-editor-actions">
-          <button
-            class="secondary-btn"
-            type="button"
-            @click="editorOpen = false"
-          >
-            Cancel
-          </button><button
-            class="primary-btn"
-            :disabled="saving"
-            type="submit"
-          >
-            {{ saving ? 'Saving…' : editingId ? 'Save changes' : 'Create plan' }}
-          </button>
-        </div>
+        <Alert
+          v-if="saveError"
+          variant="destructive"
+          class="sm:col-span-2"
+        >
+          <AlertDescription>{{ saveError }}</AlertDescription>
+        </Alert>
+        <FormField
+          v-slot="{ id }"
+          label="Plan name"
+        >
+          <Input
+            :id="id"
+            v-model="form.name"
+            required
+            maxlength="80"
+            placeholder="Growth"
+          />
+        </FormField>
+        <FormField
+          v-slot="{ id }"
+          label="Trial days"
+        >
+          <Input
+            :id="id"
+            v-model="form.trialDays"
+            required
+            type="number"
+            min="0"
+            max="365"
+          />
+        </FormField>
+        <FormField
+          v-slot="{ id }"
+          label="Monthly price"
+        >
+          <Input
+            :id="id"
+            v-model="form.monthlyPrice"
+            required
+            type="number"
+            min="0"
+            step="0.01"
+          />
+        </FormField>
+        <FormField
+          v-slot="{ id }"
+          label="Yearly price"
+        >
+          <Input
+            :id="id"
+            v-model="form.yearlyPrice"
+            required
+            type="number"
+            min="0"
+            step="0.01"
+          />
+        </FormField>
+        <FormField
+          v-for="limit in limits"
+          :key="limit.key"
+          v-slot="{ id }"
+          :label="limit.label"
+        >
+          <Input
+            :id="id"
+            v-model="form[limit.key]"
+            type="number"
+            min="1"
+            placeholder="Unlimited"
+          />
+        </FormField>
+        <FormField
+          v-slot="{ id }"
+          class="sm:col-span-2"
+          label="Feature flags"
+          hint="Separate features with commas."
+        >
+          <Input
+            :id="id"
+            v-model="form.featuresText"
+            placeholder="students, attendance, academics"
+          />
+        </FormField>
+        <Field
+          orientation="horizontal"
+          class="sm:col-span-2"
+        >
+          <FieldContent>
+            <FieldLabel for="plan-active">
+              Available for new registrations
+            </FieldLabel><FieldDescription>Inactive plans are hidden from the sign-up page.</FieldDescription>
+          </FieldContent>
+          <Switch
+            id="plan-active"
+            v-model="form.isActive"
+          />
+        </Field>
       </form>
-    </section>
+      <template #footer>
+        <Button
+          variant="outline"
+          :disabled="saving"
+          @click="editorOpen = false"
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          form="plan-form"
+          :disabled="saving"
+        >
+          <Spinner v-if="saving" />{{ editingId ? 'Save changes' : 'Create plan' }}
+        </Button>
+      </template>
+    </AppModal>
+    <ConfirmDialog
+      v-if="toggling"
+      v-model:open="confirmOpen"
+      :title="`${toggling.isActive ? 'Deactivate' : 'Activate'} the ${toggling.name} plan?`"
+      :description="toggling.isActive ? 'New schools can no longer choose it. Existing subscriptions are not changed.' : 'New schools can choose it when they register.'"
+      :confirm-label="toggling.isActive ? 'Deactivate' : 'Activate'"
+      :destructive="toggling.isActive"
+      error-message="Could not change the plan status."
+      :action="toggle"
+    />
   </div>
 </template>

@@ -69,8 +69,8 @@ export class AuthController {
 
   @Get('me')
   @AllowPendingInstitute()
-  @ApiOperation({ summary: 'Return the current user and institute membership' })
-  me(@CurrentUser() user: AuthPrincipal) { return { user } }
+  @ApiOperation({ summary: 'Return the current user, institute membership and effective permissions' })
+  me(@CurrentUser() user: AuthPrincipal) { return this.auth.profile(user) }
 
   private setRefreshCookie(response: Response, refreshToken: string) {
     response.cookie(this.auth.cookieName, refreshToken, this.auth.refreshCookieOptions())

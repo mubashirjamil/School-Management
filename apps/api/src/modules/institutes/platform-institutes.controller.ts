@@ -33,15 +33,15 @@ export class PlatformInstitutesController {
   @Patch(':instituteId')
   @RequirePermissions('platform.institutes.edit')
   @ApiOperation({ summary: 'Edit institute profile fields (Universal Admin)' })
-  update(@Param('instituteId', ParseUUIDPipe) instituteId: string, @Body() input: UpdateInstituteDto, @CurrentUser() actor: AuthPrincipal, @Req() request: Request) {
-    return this.platform.updateInstitute(instituteId, input, actor, request)
+  update(@Param('instituteId', ParseUUIDPipe) instituteId: string, @Body() input: UpdateInstituteDto) {
+    return this.platform.updateInstitute(instituteId, input)
   }
 
   @Patch(':instituteId/status')
   @RequirePermissions('platform.institutes.manage')
   @ApiOperation({ summary: 'Activate or suspend an institute (Universal Admin)' })
-  changeStatus(@Param('instituteId', ParseUUIDPipe) instituteId: string, @Body() input: ChangeInstituteStatusDto, @CurrentUser() actor: AuthPrincipal, @Req() request: Request) {
-    return this.platform.setInstituteStatus(instituteId, input.status, actor, request)
+  changeStatus(@Param('instituteId', ParseUUIDPipe) instituteId: string, @Body() input: ChangeInstituteStatusDto) {
+    return this.platform.setInstituteStatus(instituteId, input.status)
   }
 
   @Patch(':instituteId/approve')

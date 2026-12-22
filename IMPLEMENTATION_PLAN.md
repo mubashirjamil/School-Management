@@ -72,6 +72,26 @@ Institute detail reads and profile edits are platform operations with audit reco
 - `PrismaService` sets interactive transactions to `maxWait` 10 s and `timeout` 15 s as a safety net.
 - Verified: unit tests in `auth.register.spec.ts`; 4 live registrations against Supabase returned 201, the new admin could log in, and a duplicate email returned 409. The test data was deleted afterwards. Each registration still takes 7–10 s locally because of the ~300 ms round trip to the database region.
 
+## C0.2 typed academics API (2026-12-22)
+
+- New `modules/academics`: campuses, academic sessions, classes, sections and subjects under `/api/academics`, each with paginated list, create, update and soft delete. `/api/school-admin` now only serves `settings`.
+- Request bodies are validated DTOs: unknown fields, blank names, impossible dates, unknown time zones and non-http logo URLs return 400. The Swagger plugin in `nest-cli.json` documents every DTO.
+- Session rules: no overlapping dates (both ends inclusive), the first session becomes current, and the current one cannot be deleted while others exist. Campuses, sessions and classes still in use return 409.
+- Shared `AuditService`, pagination, validation and request-context helpers; platform administration uses the same audit service. PATCH audit entries now list only the fields that were sent.
+- Migrations `c0_2_live_row_uniques` and `c0_2_one_current_session` add partial unique indexes, so a deleted record's code can be reused.
+- Root `typecheck`, `test` and `dev:api` build `@school/shared` first, so a fresh pull does not fail on stale shared types.
+- Verified: 46 unit tests; 23 live checks against Supabase with two temporary schools (since deleted), including cross-school access and simultaneous saves.
+
+## C0.3 permissions and role templates (2026-12-23)
+
+- 143 school permissions generated from `permissionAreas`; 8 role templates in `role-templates.ts`. Parents and students get separate `portal.*` keys.
+- Registration creates all 8 roles and assigns only School Admin. `/api/auth/me` returns `permissions`. Academics and settings routes use one key per action.
+- `npm run db:seed` syncs permissions and roles for existing schools and is repeatable. It has been run on the Supabase database.
+
+## Web interface on shadcn-vue (2026-12-23)
+
+- Every page uses shadcn-vue components, a lazy route and its own skeleton. Shared `AppModal`, `ConfirmDialog` and `DeleteDialog` are in `components/app`. What is left of C0.5 is listed in PLAN.md.
+
 ## Remaining work checklist
 
 The full product brief is much larger than the current foundation. Items below are not implemented unless marked complete above.
@@ -81,7 +101,8 @@ The full product brief is much larger than the current foundation. Items below a
 - [ ] Email verification and password reset/recovery flows.
 - [ ] Registration logo/file upload with validation and private storage.
 - [ ] PostgreSQL row-level security policies or another database-enforced tenant boundary; current protection is in the API guards and Prisma query layer.
-- [ ] Expand and verify default roles/permissions; implement role and user management in Phase 4.
+- [x] Expand and verify default roles/permissions (C0.3).
+- [ ] Implement role and user management in Phase 4.
 - [ ] Security tests for cross-tenant access, token expiry/reuse, and account lifecycle.
 
 ### Phase 3 — finish platform administration

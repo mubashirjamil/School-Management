@@ -1,13 +1,25 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { Save } from 'lucide-vue-next'
+import { toast } from 'vue-sonner'
+import ErrorState from '@/components/app/ErrorState.vue'
+import PageHeader from '@/components/app/PageHeader.vue'
+import PageSkeleton from '@/components/skeletons/PageSkeleton.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldSeparator } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
 import { apiClient } from '@/lib/api'
-type Settings = { registrationRequiresApproval: boolean; defaultTrialDays: number }
+import { apiErrorMessage } from '@/lib/errors'
+
+type Settings = { registrationRequiresApproval: boolean; defaultTrialDays: number | string }
 const form = reactive<Settings>({ registrationRequiresApproval: true, defaultTrialDays: 14 })
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
-const notice = ref('')
+
 async function load() {
   loading.value = true
   error.value = ''
@@ -22,75 +34,82 @@ async function load() {
 }
 async function save() {
   saving.value = true
-  error.value = ''
-  notice.value = ''
   try {
-    const { data } = await apiClient.patch<Settings>('/platform/settings', form)
+    const { data } = await apiClient.patch<Settings>('/platform/settings', { registrationRequiresApproval: form.registrationRequiresApproval, defaultTrialDays: Number(form.defaultTrialDays) })
     Object.assign(form, data)
-    notice.value = 'Platform settings saved.'
-  } catch {
-    error.value = 'Could not save platform settings.'
+    toast.success('Platform settings saved.')
+  } catch (cause) {
+    toast.error(apiErrorMessage(cause, 'Could not save platform settings.'))
   } finally {
     saving.value = false
   }
 }
-onMounted(() => { void load() })
+onMounted(load)
 </script>
 
 <template>
-  <div class="page-heading">
-    <div>
-      <p class="eyebrow">
-        UNIVERSAL ADMIN
-      </p><h1>Platform settings</h1><p class="heading-sub">
-        Control institute registration and default trials.
-      </p>
-    </div>
-  </div>
-  <p
-    v-if="error"
-    class="platform-error"
-    role="alert"
-  >
-    {{ error }}
-  </p>
-  <p
-    v-if="notice"
-    class="platform-notice"
-    role="status"
-  >
-    {{ notice }}
-  </p>
-  <div
+  <PageSkeleton
     v-if="loading"
-    class="platform-loading"
-  >
-    Loading settings…
-  </div>
-  <form
-    v-else
-    class="panel platform-settings-panel"
-    @submit.prevent="save"
-  >
-    <div class="panel-head">
-      <div><h2>Registration defaults</h2><p>Applied to new institute registrations.</p></div>
-    </div>
-    <label class="settings-toggle"><span><strong>Require platform approval</strong><small>New schools stay pending until a platform administrator approves them.</small></span><input
-      v-model="form.registrationRequiresApproval"
-      type="checkbox"
-    ></label>
-    <label class="settings-trial"><span><strong>Default trial length</strong><small>Used when a subscription plan has no trial period.</small></span><span><input
-      v-model.number="form.defaultTrialDays"
-      required
-      type="number"
-      min="0"
-      max="365"
-    > days</span></label>
-    <button
-      class="primary-btn"
-      :disabled="saving"
+    name="settings"
+  />
+  <div v-else>
+    <PageHeader
+      eyebrow="Universal admin"
+      title="Platform settings"
+      description="Control institute registration and default trials."
+    />
+    <ErrorState
+      v-if="error"
+      :message="error"
+      @retry="load"
+    />
+    <form
+      v-else
+      @submit.prevent="save"
     >
-      <Save :size="15" />{{ saving ? 'Saving…' : 'Save settings' }}
-    </button>
-  </form>
+      <Card class="max-w-3xl">
+        <CardHeader>
+          <CardTitle>Registration defaults</CardTitle><CardDescription>Applied to new institute registrations.</CardDescription>
+        </CardHeader>
+        <CardContent class="space-y-5">
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel for="require-approval">
+                Require platform approval
+              </FieldLabel><FieldDescription>New schools stay pending until a platform administrator approves them.</FieldDescription>
+            </FieldContent>
+            <Switch
+              id="require-approval"
+              v-model="form.registrationRequiresApproval"
+            />
+          </Field>
+          <FieldSeparator />
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel for="trial-days">
+                Default trial length (days)
+              </FieldLabel><FieldDescription>Used when a subscription plan has no trial period.</FieldDescription>
+            </FieldContent>
+            <Input
+              id="trial-days"
+              v-model="form.defaultTrialDays"
+              class="w-24"
+              required
+              type="number"
+              min="0"
+              max="365"
+            />
+          </Field>
+        </CardContent>
+        <CardFooter>
+          <Button
+            type="submit"
+            :disabled="saving"
+          >
+            <Spinner v-if="saving" /><Save v-else />Save settings
+          </Button>
+        </CardFooter>
+      </Card>
+    </form>
+  </div>
 </template>

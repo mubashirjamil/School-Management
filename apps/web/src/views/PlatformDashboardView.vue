@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { Activity, ArrowRight, Building2, Clock3, Users } from 'lucide-vue-next'
+import { RouterLink } from 'vue-router'
+import { Activity, ArrowRight, Building2 } from 'lucide-vue-next'
+import EmptyState from '@/components/app/EmptyState.vue'
+import ErrorState from '@/components/app/ErrorState.vue'
+import PageHeader from '@/components/app/PageHeader.vue'
+import StatCard from '@/components/app/StatCard.vue'
+import StatusBadge from '@/components/app/StatusBadge.vue'
+import PageSkeleton from '@/components/skeletons/PageSkeleton.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { apiClient } from '@/lib/api'
+import { formatDate, formatDateTime, readable } from '@/lib/format'
 
 type Overview = {
   institutes: Record<'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED', number>
@@ -11,15 +20,22 @@ type Overview = {
   recentRegistrations: Array<{ id: string; name: string; instituteType: string; status: string; createdAt: string }>
   recentActivity: Array<{ id: string; action: string; entityType: string; entityId: string | null; createdAt: string; actor: { fullName: string } | null }>
 }
-const router = useRouter()
 const overview = ref<Overview | null>(null)
 const loading = ref(true)
 const error = ref('')
-const totalInstitutes = computed(() => overview.value ? Object.values(overview.value.institutes).reduce((sum, count) => sum + count, 0) : 0)
-const totalSubscriptions = computed(() => overview.value ? Object.values(overview.value.subscriptions).reduce((sum, count) => sum + count, 0) : 0)
-function formatDate(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value)) }
-function formatTime(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
-function readable(value: string) { return value.replace(/[._]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()) }
+function sum(counts: Record<string, number>) { return Object.values(counts).reduce((total, count) => total + count, 0) }
+const stats = computed(() => overview.value
+  ? [
+      { label: 'Total institutes', value: sum(overview.value.institutes), hint: 'All registered workspaces' },
+      { label: 'Active institutes', value: overview.value.institutes.ACTIVE, hint: 'Approved and active', tone: 'success' as const },
+      { label: 'Awaiting review', value: overview.value.institutes.PENDING, hint: 'Pending registrations', tone: 'warning' as const },
+      { label: 'Suspended institutes', value: overview.value.institutes.SUSPENDED, hint: 'Access currently disabled' },
+      { label: 'Rejected registrations', value: overview.value.institutes.REJECTED, hint: 'Not approved' },
+      { label: 'Active users', value: overview.value.activeUsers, hint: 'Platform-wide accounts' },
+      { label: 'Total subscriptions', value: sum(overview.value.subscriptions), hint: 'Current and historical records' },
+      ...Object.entries(overview.value.subscriptions).map(([status, value]) => ({ label: `${readable(status.toLowerCase())} subscriptions`, value, hint: 'All subscription records' })),
+    ]
+  : [])
 async function load() {
   loading.value = true
   error.value = ''
@@ -32,130 +48,119 @@ async function load() {
     loading.value = false
   }
 }
-onMounted(() => { void load() })
+onMounted(load)
 </script>
 
 <template>
-  <div class="page-heading">
-    <div>
-      <p class="eyebrow">
-        UNIVERSAL ADMIN
-      </p><h1>Platform overview</h1><p class="heading-sub">
-        Live activity across all registered institutes.
-      </p>
-    </div>
-    <button
-      class="primary-btn"
-      @click="router.push('/platform/institutes')"
-    >
-      <Building2 :size="16" />Manage institutes
-    </button>
-  </div>
-  <p
-    v-if="error"
-    class="platform-error"
-    role="alert"
-  >
-    {{ error }}
-  </p>
-  <div
+  <PageSkeleton
     v-if="loading"
-    class="platform-loading"
-  >
-    Loading platform overview…
+    name="platform-dashboard"
+  />
+  <div v-else>
+    <PageHeader
+      eyebrow="Universal admin"
+      title="Platform overview"
+      description="Live activity across all registered institutes."
+    >
+      <template #actions>
+        <Button as-child>
+          <RouterLink to="/platform/institutes">
+            <Building2 />Manage institutes
+          </RouterLink>
+        </Button>
+      </template>
+    </PageHeader>
+    <ErrorState
+      v-if="error"
+      :message="error"
+      @retry="load"
+    />
+    <template v-else-if="overview">
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard
+          v-for="stat in stats"
+          :key="stat.label"
+          v-bind="stat"
+        />
+      </div>
+      <div class="mt-5 grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader class="flex-row items-start justify-between gap-3">
+            <div class="space-y-1.5">
+              <CardTitle>Recent registrations</CardTitle><CardDescription>Newest school workspaces</CardDescription>
+            </div>
+            <Button
+              as-child
+              variant="link"
+              class="h-auto p-0"
+            >
+              <RouterLink to="/platform/institutes">
+                View all <ArrowRight />
+              </RouterLink>
+            </Button>
+          </CardHeader>
+          <CardContent class="divide-y">
+            <RouterLink
+              v-for="institute in overview.recentRegistrations"
+              :key="institute.id"
+              :to="`/platform/institutes/${institute.id}`"
+              class="-mx-2 flex items-center gap-3 rounded-md px-2 py-3 transition-colors hover:bg-accent"
+            >
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"><Building2 class="size-4" /></span>
+              <span class="grid min-w-0 flex-1"><span class="truncate text-sm font-medium">{{ institute.name }}</span><span class="truncate text-xs text-muted-foreground">{{ institute.instituteType }} · {{ formatDate(institute.createdAt) }}</span></span>
+              <StatusBadge :status="institute.status" />
+            </RouterLink>
+            <EmptyState
+              v-if="!overview.recentRegistrations.length"
+              :icon="Building2"
+              title="No registrations yet"
+              description="New school registrations will appear here."
+            />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader class="flex-row items-start justify-between gap-3">
+            <div class="space-y-1.5">
+              <CardTitle>Platform activity</CardTitle><CardDescription>Latest administrative changes</CardDescription>
+            </div>
+            <Button
+              as-child
+              variant="link"
+              class="h-auto p-0"
+            >
+              <RouterLink to="/platform/audit-logs">
+                Audit log <ArrowRight />
+              </RouterLink>
+            </Button>
+          </CardHeader>
+          <CardContent class="divide-y">
+            <div
+              v-for="event in overview.recentActivity"
+              :key="event.id"
+              class="flex items-center gap-3 py-3"
+            >
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"><Activity class="size-4" /></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-medium">
+                  {{ readable(event.action) }}
+                </p><p class="truncate text-xs text-muted-foreground">
+                  {{ event.actor?.fullName ?? 'System' }} · {{ event.entityType }}
+                </p>
+              </div>
+              <time
+                class="shrink-0 text-xs text-muted-foreground"
+                :datetime="event.createdAt"
+              >{{ formatDateTime(event.createdAt) }}</time>
+            </div>
+            <EmptyState
+              v-if="!overview.recentActivity.length"
+              :icon="Activity"
+              title="No activity recorded"
+              description="Platform events will appear here."
+            />
+          </CardContent>
+        </Card>
+      </div>
+    </template>
   </div>
-  <template v-else-if="overview">
-    <div class="platform-stat-grid">
-      <article class="platform-stat">
-        <span>Total institutes</span><strong>{{ totalInstitutes }}</strong><small>All registered workspaces</small>
-      </article>
-      <article class="platform-stat active">
-        <span>Active institutes</span><strong>{{ overview.institutes.ACTIVE }}</strong><small>Approved and active</small>
-      </article>
-      <article class="platform-stat pending">
-        <span>Awaiting review</span><strong>{{ overview.institutes.PENDING }}</strong><small>Pending registrations</small>
-      </article>
-      <article class="platform-stat">
-        <span>Active users</span><strong>{{ overview.activeUsers }}</strong><small>Platform-wide accounts</small>
-      </article>
-    </div>
-    <div class="platform-stat-grid subscription-stats">
-      <article
-        v-for="(count, status) in overview.subscriptions"
-        :key="status"
-        class="platform-stat"
-      >
-        <span>{{ readable(status) }} subscriptions</span><strong>{{ count }}</strong><small>All subscription records</small>
-      </article>
-      <article class="platform-stat">
-        <span>Total subscriptions</span><strong>{{ totalSubscriptions }}</strong><small>Current and historical records</small>
-      </article>
-      <article class="platform-stat">
-        <span>Suspended institutes</span><strong>{{ overview.institutes.SUSPENDED }}</strong><small>Access currently disabled</small>
-      </article>
-      <article class="platform-stat">
-        <span>Rejected registrations</span><strong>{{ overview.institutes.REJECTED }}</strong><small>Not approved</small>
-      </article>
-    </div>
-    <div class="platform-overview-columns">
-      <section class="panel platform-overview-panel">
-        <div class="panel-head">
-          <div><h2>Recent registrations</h2><p>Newest school workspaces</p></div><button
-            class="text-link"
-            @click="router.push('/platform/institutes')"
-          >
-            View all <ArrowRight :size="15" />
-          </button>
-        </div>
-        <div
-          v-if="overview.recentRegistrations.length"
-          class="platform-registration-list"
-        >
-          <button
-            v-for="institute in overview.recentRegistrations"
-            :key="institute.id"
-            @click="router.push(`/platform/institutes/${institute.id}`)"
-          >
-            <span class="institute-avatar"><Building2 :size="16" /></span><span class="platform-registration-copy"><strong>{{ institute.name }}</strong><small>{{ institute.instituteType }} · {{ formatDate(institute.createdAt) }}</small></span><span
-              class="status-pill"
-              :class="institute.status.toLowerCase()"
-            >{{ readable(institute.status) }}</span>
-          </button>
-        </div>
-        <div
-          v-else
-          class="platform-empty"
-        >
-          <Building2 :size="22" /><strong>No registrations yet</strong><span>New school registrations will appear here.</span>
-        </div>
-      </section>
-      <section class="panel platform-overview-panel">
-        <div class="panel-head">
-          <div><h2>Platform activity</h2><p>Latest administrative changes</p></div><button
-            class="text-link"
-            @click="router.push('/platform/audit-logs')"
-          >
-            Audit log <ArrowRight :size="15" />
-          </button>
-        </div>
-        <div
-          v-if="overview.recentActivity.length"
-          class="platform-activity-list"
-        >
-          <article
-            v-for="event in overview.recentActivity"
-            :key="event.id"
-          >
-            <span class="activity-icon"><Activity :size="15" /></span><div><strong>{{ readable(event.action) }}</strong><small>{{ event.actor?.fullName ?? 'System' }} · {{ event.entityType }}{{ event.entityId ? ` · ${event.entityId.slice(0, 8)}` : '' }}</small></div><time><Clock3 :size="12" />{{ formatTime(event.createdAt) }}</time>
-          </article>
-        </div>
-        <div
-          v-else
-          class="platform-empty"
-        >
-          <Users :size="22" /><strong>No activity recorded</strong><span>Platform events will appear here.</span>
-        </div>
-      </section>
-    </div>
-  </template>
 </template>

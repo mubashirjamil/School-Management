@@ -6,7 +6,9 @@ import { InstituteStatus, Prisma, SubscriptionStatus } from '@prisma/client'
 import { compare, hash } from 'bcryptjs'
 import type { Request } from 'express'
 import { PrismaService } from '../../database/prisma.service'
-import { permissionCatalog } from './permission-catalog'
+import { effectivePermissions } from './effective-permissions'
+import { permissionCatalog, schoolPermissionKeys } from './permission-catalog'
+import { roleTemplates } from './role-templates'
 import type { AuthPrincipal, AccessTokenClaims } from './auth.types'
 import type { RegisterInstituteDto } from './dto/register-institute.dto'
 import type { LoginDto } from './dto/login.dto'
@@ -29,13 +31,12 @@ export class AuthService {
   async registerInstitute(input: RegisterInstituteDto, ipAddress?: string) {
     if (Buffer.byteLength(input.administratorPassword, 'utf8') > 72) throw new ConflictException('Password is too long')
     const email = input.administratorEmail.trim().toLowerCase()
-    const passwordHash = await hash(input.administratorPassword, 12)
-    const schoolPermissionKeys = permissionCatalog.filter(([key]) => !key.startsWith('platform.')).map(([key]) => key)
-    const [plan, settings, existing, foundPermissions] = await Promise.all([
+    const [plan, settings, existing, foundPermissions, passwordHash] = await Promise.all([
       this.prisma.plan.findFirst({ where: { name: input.planName, isActive: true } }),
       this.prisma.platformSettings.findUnique({ where: { id: 1 } }),
       this.prisma.user.findUnique({ where: { email }, select: { id: true } }),
-      this.prisma.permission.findMany({ where: { key: { in: schoolPermissionKeys } }, select: { id: true } }),
+      this.prisma.permission.findMany({ where: { key: { in: schoolPermissionKeys } }, select: { id: true, key: true } }),
+      hash(input.administratorPassword, 12),
     ])
     if (!plan) throw new ConflictException('The selected subscription plan is unavailable')
     if (existing) throw new ConflictException('An account with this administrator email already exists')
@@ -45,11 +46,11 @@ export class AuthService {
     const slug = `${input.instituteName.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 55) || 'school'}-${randomBytes(3).toString('hex')}`
 
     // The seed keeps permissions in sync; only if the catalog gained keys since then, insert them
-    // (idempotent) before the transaction so the new School Admin role gets the full set.
+    // (idempotent) before the transaction so the new roles get their full sets.
     let permissions = foundPermissions
     if (permissions.length < schoolPermissionKeys.length) {
-      await this.prisma.permission.createMany({ data: permissionCatalog.map(([key, description]) => ({ key, description })), skipDuplicates: true })
-      permissions = await this.prisma.permission.findMany({ where: { key: { in: schoolPermissionKeys } }, select: { id: true } })
+      await this.prisma.permission.createMany({ data: permissionCatalog, skipDuplicates: true })
+      permissions = await this.prisma.permission.findMany({ where: { key: { in: schoolPermissionKeys } }, select: { id: true, key: true } })
     }
 
     // IDs are generated here so every write can go in one batched transaction: a few statements sent
@@ -57,7 +58,9 @@ export class AuthService {
     const userId = randomUUID()
     const instituteId = randomUUID()
     const membershipId = randomUUID()
-    const roleId = randomUUID()
+    const permissionIds = new Map(permissions.map(({ id, key }) => [key, id]))
+    const roles = roleTemplates.map((template) => ({ ...template, id: randomUUID() }))
+    const schoolAdmin = roles.find(({ key }) => key === schoolAdminRole)!
 
     try {
       const [, institute] = await this.prisma.$transaction([
@@ -66,7 +69,6 @@ export class AuthService {
           data: {
             id: instituteId, name: input.instituteName.trim(), slug, instituteType: input.instituteType.trim(), email: input.instituteEmail.trim().toLowerCase(),
             slogan: input.slogan?.trim(), phone: input.phone?.trim(), address: input.address?.trim(), city: input.city?.trim(), country: input.country?.trim(), status: instituteStatus,
-            roles: { create: { id: roleId, name: 'School Admin', key: schoolAdminRole, description: 'Full access to this institute', isSystem: true, permissions: { createMany: { data: permissions.map(({ id }) => ({ permissionId: id })) } } } },
             memberships: { create: { id: membershipId, userId } },
             subscriptions: { create: {
               planId: plan.id,
@@ -76,7 +78,14 @@ export class AuthService {
           },
           select: { id: true, name: true, slug: true, status: true },
         }),
-        this.prisma.userRole.create({ data: { membershipId, roleId } }),
+        this.prisma.role.createMany({ data: roles.map(({ id, key, name, description }) => ({ id, instituteId, key, name, description, isSystem: true })) }),
+        this.prisma.rolePermission.createMany({
+          data: roles.flatMap((role) => role.permissions.flatMap((key) => {
+            const permissionId = permissionIds.get(key)
+            return permissionId ? [{ roleId: role.id, permissionId }] : []
+          })),
+        }),
+        this.prisma.userRole.create({ data: { membershipId, roleId: schoolAdmin.id } }),
         this.prisma.auditLog.create({ data: { instituteId, actorId: userId, action: 'institute.registered', entityType: 'Institute', entityId: instituteId, ipAddress, metadata: { approvalRequired, plan: plan.name } } }),
       ])
       return { institute, trialDays, approvalRequired }
@@ -158,6 +167,10 @@ export class AuthService {
       await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } })
       await this.writeAudit(tx, { actorId: userId, action: 'auth.all_sessions_revoked', entityType: 'User', entityId: userId, ipAddress })
     })
+  }
+
+  async profile(user: AuthPrincipal) {
+    return { user, permissions: await effectivePermissions(this.prisma, user) }
   }
 
   async getPlans() {

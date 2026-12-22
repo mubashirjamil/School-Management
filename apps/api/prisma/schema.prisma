@@ -86,7 +86,7 @@ model Campus {
   institute   Institute     @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   classes     SchoolClass[]
 
-  @@unique([instituteId, code])
+  // Unique among live rows (deletedAt IS NULL): (instituteId, code). Partial index, see migration c0_2_live_row_uniques.
   @@index([instituteId])
 }
 
@@ -189,7 +189,8 @@ model AcademicSession {
   institute   Institute     @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   classes     SchoolClass[]
 
-  @@unique([instituteId, name])
+  // Unique among live rows (deletedAt IS NULL): (instituteId, name). Partial index, see migration c0_2_live_row_uniques.
+  // At most one live current session per institute. Partial index, see migration c0_2_one_current_session.
   @@index([instituteId, isCurrent])
 }
 
@@ -210,7 +211,7 @@ model SchoolClass {
   campus            Campus?         @relation(fields: [campusId], references: [id], onDelete: SetNull)
   sections          Section[]
 
-  @@unique([instituteId, academicSessionId, code])
+  // Unique among live rows (deletedAt IS NULL): (instituteId, academicSessionId, code). Partial index, see migration c0_2_live_row_uniques.
   @@unique([id, instituteId])
   @@index([instituteId, academicSessionId])
 }
@@ -229,7 +230,7 @@ model Section {
   institute   Institute   @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   schoolClass SchoolClass @relation(fields: [classId, instituteId], references: [id, instituteId], onDelete: Restrict)
 
-  @@unique([instituteId, classId, code])
+  // Unique among live rows (deletedAt IS NULL): (instituteId, classId, code). Partial index, see migration c0_2_live_row_uniques.
   @@index([instituteId])
   @@index([classId])
 }
@@ -244,7 +245,7 @@ model Subject {
   deletedAt   DateTime?
   institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Restrict)
 
-  @@unique([instituteId, code])
+  // Unique among live rows (deletedAt IS NULL): (instituteId, code). Partial index, see migration c0_2_live_row_uniques.
   @@index([instituteId])
 }
 

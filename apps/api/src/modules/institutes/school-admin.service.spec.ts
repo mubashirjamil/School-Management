@@ -1,43 +1,26 @@
-import { ConflictException, NotFoundException } from '@nestjs/common'
-import { Prisma } from '@prisma/client'
+import { BadRequestException } from '@nestjs/common'
+import type { AuditService } from '../../common/audit/audit.service'
+import { requestContext } from '../../common/request-context'
 import type { PrismaService } from '../../database/prisma.service'
-import type { AuthPrincipal } from '../auth/auth.types'
 import { SchoolAdminService } from './school-admin.service'
 
-describe('SchoolAdminService.remove', () => {
-  const user: AuthPrincipal = { userId: 'user-1', email: 'admin@school.test', fullName: 'School Admin', isPlatformAdmin: false, instituteId: 'school-1', roles: ['SCHOOL_ADMIN'] }
-
-  function setup(deleteMany: jest.Mock) {
-    const prisma = {
-      academicSession: { deleteMany },
-      auditLog: { create: jest.fn().mockResolvedValue({}) },
-    } as unknown as PrismaService
-    return { service: new SchoolAdminService(prisma), prisma }
+describe('SchoolAdminService', () => {
+  function setup() {
+    const tx = { institute: { update: jest.fn().mockResolvedValue({ id: 'school-1' }) } }
+    const prisma = { institute: { findUniqueOrThrow: jest.fn() }, $transaction: jest.fn((work: (client: typeof tx) => unknown) => work(tx)) }
+    const audit = { record: jest.fn() }
+    return { tx, audit, service: new SchoolAdminService(prisma as unknown as PrismaService, audit as unknown as AuditService) }
   }
 
-  it('returns 409 when a restricted foreign key blocks the delete', async () => {
-    const fkError = new Prisma.PrismaClientKnownRequestError('Foreign key constraint violated', { code: 'P2003', clientVersion: 'test' })
-    const { service, prisma } = setup(jest.fn().mockRejectedValue(fkError))
-    await expect(service.remove(user, 'academicSession', 'session-1')).rejects.toBeInstanceOf(ConflictException)
-    expect(prisma.auditLog.create).not.toHaveBeenCalled()
+  it('updates only the caller school and audits just the fields that were sent', async () => {
+    const { service, tx, audit } = setup()
+    await requestContext.run({ actorId: 'user-1', instituteId: 'school-1' }, () => service.updateSettings({ name: 'New name', phone: undefined }))
+    expect(tx.institute.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'school-1' } }))
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'school.settings.updated', metadata: { fields: ['name'] } }), tx)
   })
 
-  it('scopes the delete to the caller institute and audits it', async () => {
-    const deleteMany = jest.fn().mockResolvedValue({ count: 1 })
-    const { service, prisma } = setup(deleteMany)
-    await expect(service.remove(user, 'academicSession', 'session-1')).resolves.toEqual({ success: true })
-    expect(deleteMany).toHaveBeenCalledWith({ where: { id: 'session-1', instituteId: 'school-1' } })
-    expect(prisma.auditLog.create).toHaveBeenCalledTimes(1)
-  })
-
-  it('returns 404 when the record is not in the caller institute', async () => {
-    const { service } = setup(jest.fn().mockResolvedValue({ count: 0 }))
-    await expect(service.remove(user, 'academicSession', 'other-school-session')).rejects.toBeInstanceOf(NotFoundException)
-  })
-
-  it('rethrows unexpected database errors unchanged', async () => {
-    const other = new Error('connection lost')
-    const { service } = setup(jest.fn().mockRejectedValue(other))
-    await expect(service.remove(user, 'academicSession', 'session-1')).rejects.toBe(other)
+  it('asks for a school workspace when the caller has none', async () => {
+    const { service } = setup()
+    expect(() => requestContext.run({ actorId: 'user-1' }, () => service.settings())).toThrow(BadRequestException)
   })
 })

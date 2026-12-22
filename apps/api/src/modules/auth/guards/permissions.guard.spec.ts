@@ -14,21 +14,21 @@ describe('PermissionsGuard', () => {
   }
 
   it('checks permission grants from persisted roles', async () => {
-    const findUnique = jest.fn().mockResolvedValue({ roleLinks: [{ role: { instituteId: 'school-1', permissions: [{ permission: { key: 'attendance.mark' } }] } }] })
-    const { guard, context } = makeGuard('attendance.mark', findUnique)
+    const findUnique = jest.fn().mockResolvedValue({ roleLinks: [{ role: { instituteId: 'school-1', permissions: [{ permission: { key: 'attendance.create' } }] } }] })
+    const { guard, context } = makeGuard('attendance.create', findUnique)
     await expect(guard.canActivate(context)).resolves.toBe(true)
     expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'membership-1' } }))
   })
 
   it('denies a teacher a permission they do not hold', async () => {
-    const findUnique = jest.fn().mockResolvedValue({ roleLinks: [{ role: { instituteId: 'school-1', permissions: [{ permission: { key: 'attendance.mark' } }] } }] })
-    const { guard, context } = makeGuard('fees.collect', findUnique)
+    const findUnique = jest.fn().mockResolvedValue({ roleLinks: [{ role: { instituteId: 'school-1', permissions: [{ permission: { key: 'attendance.create' } }] } }] })
+    const { guard, context } = makeGuard('payments.create', findUnique)
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(ForbiddenException)
   })
 
   it('does not inherit a role attached to another institute', async () => {
-    const findUnique = jest.fn().mockResolvedValue({ roleLinks: [{ role: { instituteId: 'school-b', permissions: [{ permission: { key: 'attendance.mark' } }] } }] })
-    const { guard, context } = makeGuard('attendance.mark', findUnique)
+    const findUnique = jest.fn().mockResolvedValue({ roleLinks: [{ role: { instituteId: 'school-b', permissions: [{ permission: { key: 'attendance.create' } }] } }] })
+    const { guard, context } = makeGuard('attendance.create', findUnique)
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(ForbiddenException)
   })
 

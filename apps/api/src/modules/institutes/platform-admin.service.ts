@@ -1,7 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InstituteStatus, Prisma, SubscriptionStatus } from '@prisma/client'
-import type { Request } from 'express'
-import type { AuthPrincipal } from '../auth/auth.types'
+import { AuditService, changedFields } from '../../common/audit/audit.service'
 import { PrismaService } from '../../database/prisma.service'
 import type { UpdateInstituteDto } from './dto/update-institute.dto'
 import type { CreatePlanDto } from './dto/create-plan.dto'
@@ -12,7 +11,7 @@ import type { UpdateSubscriptionDto } from './dto/update-subscription.dto'
 
 @Injectable()
 export class PlatformAdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
   async getOverview() {
     const [instituteGroups, subscriptionGroups, users, recentRegistrations, recentActivity] = await Promise.all([
@@ -33,10 +32,10 @@ export class PlatformAdminService {
     return this.prisma.platformSettings.findUnique({ where: { id: 1 } })
   }
 
-  async updateSettings(input: UpdatePlatformSettingsDto, actor: AuthPrincipal, ipAddress?: string) {
+  async updateSettings(input: UpdatePlatformSettingsDto) {
     return this.prisma.$transaction(async (tx) => {
       const settings = await tx.platformSettings.upsert({ where: { id: 1 }, create: { ...input }, update: { ...input } })
-      await tx.auditLog.create({ data: { actorId: actor.userId, action: 'platform.settings.updated', entityType: 'PlatformSettings', entityId: '1', ipAddress, metadata: { fields: Object.keys(input) } } })
+      await this.audit.record({ action: 'platform.settings.updated', entityType: 'PlatformSettings', entityId: '1', metadata: { fields: changedFields(input) } }, tx)
       return settings
     })
   }
@@ -57,25 +56,25 @@ export class PlatformAdminService {
     const institute = await this.prisma.institute.findFirst({ where: { id, deletedAt: null }, include: {
       memberships: { orderBy: { createdAt: 'asc' }, select: { createdAt: true, user: { select: { id: true, fullName: true, email: true, status: true } }, roleLinks: { select: { role: { select: { key: true, name: true } } } } } },
       subscriptions: { orderBy: { createdAt: 'desc' }, include: { plan: { select: { id: true, name: true, monthlyPrice: true, yearlyPrice: true } } } },
-      campuses: { select: { id: true, name: true, code: true } },
+      campuses: { where: { deletedAt: null }, select: { id: true, name: true, code: true } },
     } })
     if (!institute) throw new NotFoundException('Institute not found')
     return institute
   }
 
-  async updateInstitute(id: string, input: UpdateInstituteDto, actor: AuthPrincipal, request: Request) {
+  async updateInstitute(id: string, input: UpdateInstituteDto) {
     const current = await this.prisma.institute.findFirst({ where: { id, deletedAt: null }, select: { id: true } })
     if (!current) throw new NotFoundException('Institute not found')
     const data: Prisma.InstituteUpdateInput = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined))
     const institute = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.institute.update({ where: { id }, data })
-      await tx.auditLog.create({ data: { instituteId: id, actorId: actor.userId, action: 'institute.updated', entityType: 'Institute', entityId: id, ipAddress: request.ip, metadata: { fields: Object.keys(data) } } })
+      await this.audit.record({ instituteId: id, action: 'institute.updated', entityType: 'Institute', entityId: id, metadata: { fields: Object.keys(data) } }, tx)
       return updated
     })
     return institute
   }
 
-  async setInstituteStatus(id: string, status: InstituteStatus, actor: AuthPrincipal, request: Request) {
+  async setInstituteStatus(id: string, status: InstituteStatus) {
     const existing = await this.prisma.institute.findFirst({ where: { id, deletedAt: null } })
     if (!existing) throw new NotFoundException('Institute not found')
     const allowed = (existing.status === InstituteStatus.ACTIVE && status === InstituteStatus.SUSPENDED)
@@ -86,7 +85,7 @@ export class PlatformAdminService {
       if (status === InstituteStatus.SUSPENDED) {
         await tx.refreshToken.updateMany({ where: { membership: { instituteId: id }, revokedAt: null }, data: { revokedAt: new Date() } })
       }
-      await tx.auditLog.create({ data: { instituteId: id, actorId: actor.userId, action: status === InstituteStatus.SUSPENDED ? 'institute.suspended' : 'institute.activated', entityType: 'Institute', entityId: id, ipAddress: request.ip, metadata: { previousStatus: existing.status, status } } })
+      await this.audit.record({ instituteId: id, action: status === InstituteStatus.SUSPENDED ? 'institute.suspended' : 'institute.activated', entityType: 'Institute', entityId: id, metadata: { previousStatus: existing.status, status } }, tx)
       return row
     })
     return { id: updated.id, name: updated.name, status: updated.status }
@@ -96,11 +95,11 @@ export class PlatformAdminService {
     return this.prisma.plan.findMany({ orderBy: [{ isActive: 'desc' }, { monthlyPrice: 'asc' }], include: { _count: { select: { subscriptions: true } } } })
   }
 
-  async createPlan(input: CreatePlanDto, actor: AuthPrincipal, ipAddress?: string) {
+  async createPlan(input: CreatePlanDto) {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const plan = await tx.plan.create({ data: { name: input.name.trim(), monthlyPrice: input.monthlyPrice, yearlyPrice: input.yearlyPrice, trialDays: input.trialDays ?? 0, studentLimit: input.studentLimit ?? null, teacherLimit: input.teacherLimit ?? null, campusLimit: input.campusLimit ?? null, storageLimitMb: input.storageLimitMb ?? null, features: input.features ?? [], isActive: input.isActive ?? true } })
-        await tx.auditLog.create({ data: { actorId: actor.userId, action: 'plan.created', entityType: 'Plan', entityId: plan.id, ipAddress, metadata: { name: plan.name } } })
+        await this.audit.record({ action: 'plan.created', entityType: 'Plan', entityId: plan.id, metadata: { name: plan.name } }, tx)
         return plan
       })
     } catch (error) {
@@ -109,13 +108,13 @@ export class PlatformAdminService {
     }
   }
 
-  async updatePlan(id: string, input: UpdatePlanDto, actor: AuthPrincipal, ipAddress?: string) {
+  async updatePlan(id: string, input: UpdatePlanDto) {
     const existing = await this.prisma.plan.findUnique({ where: { id }, select: { id: true } })
     if (!existing) throw new NotFoundException('Plan not found')
     try {
       return await this.prisma.$transaction(async (tx) => {
         const plan = await tx.plan.update({ where: { id }, data: { ...input, ...(input.name ? { name: input.name.trim() } : {}) } })
-        await tx.auditLog.create({ data: { actorId: actor.userId, action: 'plan.updated', entityType: 'Plan', entityId: id, ipAddress, metadata: { fields: Object.keys(input) } } })
+        await this.audit.record({ action: 'plan.updated', entityType: 'Plan', entityId: id, metadata: { fields: changedFields(input) } }, tx)
         return plan
       })
     } catch (error) {
@@ -140,7 +139,7 @@ export class PlatformAdminService {
     return { items, page: input.page, pageSize: input.pageSize, total, statusCounts }
   }
 
-  async updateSubscription(id: string, input: UpdateSubscriptionDto, actor: AuthPrincipal, ipAddress?: string) {
+  async updateSubscription(id: string, input: UpdateSubscriptionDto) {
     const existing = await this.prisma.subscription.findUnique({ where: { id }, select: { id: true, instituteId: true } })
     if (!existing) throw new NotFoundException('Subscription not found')
     const data: Prisma.SubscriptionUpdateInput = {
@@ -152,7 +151,7 @@ export class PlatformAdminService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const subscription = await tx.subscription.update({ where: { id }, data, include: { institute: { select: { id: true, name: true } }, plan: { select: { id: true, name: true } } } })
-        await tx.auditLog.create({ data: { instituteId: existing.instituteId, actorId: actor.userId, action: 'subscription.updated', entityType: 'Subscription', entityId: id, ipAddress, metadata: { fields: Object.keys(input) } } })
+        await this.audit.record({ instituteId: existing.instituteId, action: 'subscription.updated', entityType: 'Subscription', entityId: id, metadata: { fields: changedFields(input) } }, tx)
         return subscription
       })
     } catch (error) {
