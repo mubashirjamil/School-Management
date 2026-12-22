@@ -30,10 +30,12 @@ export class AuthService {
     if (Buffer.byteLength(input.administratorPassword, 'utf8') > 72) throw new ConflictException('Password is too long')
     const email = input.administratorEmail.trim().toLowerCase()
     const passwordHash = await hash(input.administratorPassword, 12)
-    const [plan, settings, existing] = await Promise.all([
+    const schoolPermissionKeys = permissionCatalog.filter(([key]) => !key.startsWith('platform.')).map(([key]) => key)
+    const [plan, settings, existing, foundPermissions] = await Promise.all([
       this.prisma.plan.findFirst({ where: { name: input.planName, isActive: true } }),
       this.prisma.platformSettings.findUnique({ where: { id: 1 } }),
       this.prisma.user.findUnique({ where: { email }, select: { id: true } }),
+      this.prisma.permission.findMany({ where: { key: { in: schoolPermissionKeys } }, select: { id: true } }),
     ])
     if (!plan) throw new ConflictException('The selected subscription plan is unavailable')
     if (existing) throw new ConflictException('An account with this administrator email already exists')
@@ -42,28 +44,42 @@ export class AuthService {
     const instituteStatus = approvalRequired ? InstituteStatus.PENDING : InstituteStatus.ACTIVE
     const slug = `${input.instituteName.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 55) || 'school'}-${randomBytes(3).toString('hex')}`
 
+    // The seed keeps permissions in sync; only if the catalog gained keys since then, insert them
+    // (idempotent) before the transaction so the new School Admin role gets the full set.
+    let permissions = foundPermissions
+    if (permissions.length < schoolPermissionKeys.length) {
+      await this.prisma.permission.createMany({ data: permissionCatalog.map(([key, description]) => ({ key, description })), skipDuplicates: true })
+      permissions = await this.prisma.permission.findMany({ where: { key: { in: schoolPermissionKeys } }, select: { id: true } })
+    }
+
+    // IDs are generated here so every write can go in one batched transaction: a few statements sent
+    // together instead of ~10 sequential round trips, which timed out against a distant database region.
+    const userId = randomUUID()
+    const instituteId = randomUUID()
+    const membershipId = randomUUID()
+    const roleId = randomUUID()
+
     try {
-      const result = await this.prisma.$transaction(async (tx) => {
-        await tx.permission.createMany({ data: permissionCatalog.map(([key, description]) => ({ key, description })), skipDuplicates: true })
-        const institute = await tx.institute.create({ data: {
-          name: input.instituteName.trim(), slug, instituteType: input.instituteType.trim(), email: input.instituteEmail.trim().toLowerCase(),
-          slogan: input.slogan?.trim(), phone: input.phone?.trim(), address: input.address?.trim(), city: input.city?.trim(), country: input.country?.trim(), status: instituteStatus,
-        } })
-        const user = await tx.user.create({ data: { email, fullName: input.administratorName.trim(), passwordHash }, select: safeUserSelect })
-        const membership = await tx.membership.create({ data: { instituteId: institute.id, userId: user.id } })
-        const role = await tx.role.create({ data: { instituteId: institute.id, name: 'School Admin', key: schoolAdminRole, description: 'Full access to this institute', isSystem: true } })
-        const permissions = await tx.permission.findMany({ where: { key: { in: permissionCatalog.filter(([key]) => !key.startsWith('platform.')).map(([key]) => key) } }, select: { id: true } })
-        await tx.rolePermission.createMany({ data: permissions.map(({ id }) => ({ roleId: role.id, permissionId: id })) })
-        await tx.userRole.create({ data: { membershipId: membership.id, roleId: role.id } })
-        await tx.subscription.create({ data: {
-          instituteId: institute.id, planId: plan.id,
-          status: trialDays > 0 ? SubscriptionStatus.TRIAL : SubscriptionStatus.ACTIVE,
-          startsAt: new Date(), trialEndsAt: trialDays > 0 ? new Date(Date.now() + trialDays * 86_400_000) : null,
-        } })
-        await this.writeAudit(tx, { instituteId: institute.id, actorId: user.id, action: 'institute.registered', entityType: 'Institute', entityId: institute.id, ipAddress, metadata: { approvalRequired, plan: plan.name } })
-        return { institute, user, membership, role }
-      })
-      return { institute: { id: result.institute.id, name: result.institute.name, slug: result.institute.slug, status: result.institute.status }, trialDays, approvalRequired }
+      const [, institute] = await this.prisma.$transaction([
+        this.prisma.user.create({ data: { id: userId, email, fullName: input.administratorName.trim(), passwordHash }, select: { id: true } }),
+        this.prisma.institute.create({
+          data: {
+            id: instituteId, name: input.instituteName.trim(), slug, instituteType: input.instituteType.trim(), email: input.instituteEmail.trim().toLowerCase(),
+            slogan: input.slogan?.trim(), phone: input.phone?.trim(), address: input.address?.trim(), city: input.city?.trim(), country: input.country?.trim(), status: instituteStatus,
+            roles: { create: { id: roleId, name: 'School Admin', key: schoolAdminRole, description: 'Full access to this institute', isSystem: true, permissions: { createMany: { data: permissions.map(({ id }) => ({ permissionId: id })) } } } },
+            memberships: { create: { id: membershipId, userId } },
+            subscriptions: { create: {
+              planId: plan.id,
+              status: trialDays > 0 ? SubscriptionStatus.TRIAL : SubscriptionStatus.ACTIVE,
+              startsAt: new Date(), trialEndsAt: trialDays > 0 ? new Date(Date.now() + trialDays * 86_400_000) : null,
+            } },
+          },
+          select: { id: true, name: true, slug: true, status: true },
+        }),
+        this.prisma.userRole.create({ data: { membershipId, roleId } }),
+        this.prisma.auditLog.create({ data: { instituteId, actorId: userId, action: 'institute.registered', entityType: 'Institute', entityId: instituteId, ipAddress, metadata: { approvalRequired, plan: plan.name } } }),
+      ])
+      return { institute, trialDays, approvalRequired }
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('An account or institute with these details already exists')
       throw error

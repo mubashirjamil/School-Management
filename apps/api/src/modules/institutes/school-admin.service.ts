@@ -1,6 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
+import { Prisma } from '@prisma/client'
 import type { AuthPrincipal } from '../auth/auth.types'
 import { PrismaService } from '../../database/prisma.service'
+
+const dependantLabels: Record<Kind, string> = { campus: 'campus', academicSession: 'academic session', schoolClass: 'class', subject: 'subject' }
 
 type Kind = 'campus' | 'academicSession' | 'schoolClass' | 'subject'
 @Injectable()
@@ -49,6 +52,17 @@ export class SchoolAdminService {
     return result
   }
   async remove(user: AuthPrincipal, kind: Kind, id: string, ip?: string) {
+    try {
+      return await this.removeRow(user, kind, id, ip)
+    } catch (error) {
+      // Foreign keys use ON DELETE RESTRICT, so records still in use cannot be removed.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new ConflictException(`This ${dependantLabels[kind]} is still in use by other records and cannot be deleted`)
+      }
+      throw error
+    }
+  }
+  private async removeRow(user: AuthPrincipal, kind: Kind, id: string, ip?: string) {
     const instituteId = this.instituteId(user)
     if (kind === 'campus') { const row = await this.prisma.campus.deleteMany({ where: { id, instituteId } }); if (!row.count) throw new NotFoundException('Campus not found') }
     if (kind === 'academicSession') { const row = await this.prisma.academicSession.deleteMany({ where: { id, instituteId } }); if (!row.count) throw new NotFoundException('Academic session not found') }

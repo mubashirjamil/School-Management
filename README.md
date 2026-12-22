@@ -1,6 +1,6 @@
 # Universal School Management SaaS
 
-A multi-tenant school management platform built as a modular monolith. Work is delivered in phases; see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for scope and status.
+A multi-tenant school management platform built as a modular monolith. Work is delivered in phases: [PLAN.md](PLAN.md) is the chunked build plan for agents and developers (what to build next and how), [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) is the full product brief, and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) records what has been built.
 
 ## Current phase: platform administration
 

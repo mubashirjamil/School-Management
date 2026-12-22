@@ -13,11 +13,13 @@ enum InstituteStatus {
   SUSPENDED
   REJECTED
 }
+
 enum UserStatus {
   ACTIVE
   INVITED
   DISABLED
 }
+
 enum SubscriptionStatus {
   TRIAL
   ACTIVE
@@ -27,87 +29,94 @@ enum SubscriptionStatus {
 }
 
 model Institute {
-  id              String          @id @default(uuid()) @db.Uuid
-  name            String
-  slug            String          @unique
-  instituteType   String
-  email           String
-  phone           String?
-  country         String?
-  timezone        String          @default("UTC")
-  currency        String          @default("USD")
-  logoUrl         String?
-  slogan          String?
-  address         String?
-  city            String?
-  status          InstituteStatus @default(PENDING)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-  deletedAt       DateTime?
-  campuses        Campus[]
-  memberships     Membership[]
-  roles           Role[]
-  subscriptions   Subscription[]
+  id               String            @id @default(uuid()) @db.Uuid
+  name             String
+  slug             String            @unique
+  instituteType    String
+  email            String
+  phone            String?
+  country          String?
+  timezone         String            @default("UTC")
+  currency         String            @default("USD")
+  logoUrl          String?
+  slogan           String?
+  address          String?
+  city             String?
+  status           InstituteStatus   @default(PENDING)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  deletedAt        DateTime?
+  campuses         Campus[]
+  memberships      Membership[]
+  roles            Role[]
+  subscriptions    Subscription[]
   academicSessions AcademicSession[]
   schoolClasses    SchoolClass[]
+  sections         Section[]
   subjects         Subject[]
+
   @@index([status, createdAt])
 }
 
 model User {
-  id            String       @id @default(uuid()) @db.Uuid
-  email         String       @unique
-  passwordHash  String
-  fullName      String
-  status        UserStatus   @default(ACTIVE)
-  isPlatformAdmin Boolean    @default(false)
-  lastLoginAt   DateTime?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  memberships   Membership[]
-  refreshTokens RefreshToken[]
-  auditLogs     AuditLog[]
+  id              String         @id @default(uuid()) @db.Uuid
+  email           String         @unique
+  passwordHash    String
+  fullName        String
+  status          UserStatus     @default(ACTIVE)
+  isPlatformAdmin Boolean        @default(false)
+  lastLoginAt     DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  memberships     Membership[]
+  refreshTokens   RefreshToken[]
+  auditLogs       AuditLog[]
+
   @@index([status])
 }
 
 model Campus {
-  id          String   @id @default(uuid()) @db.Uuid
-  instituteId String   @db.Uuid
+  id          String        @id @default(uuid()) @db.Uuid
+  instituteId String        @db.Uuid
   name        String
   code        String
   address     String?
-  createdAt   DateTime @default(now())
-  institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+  deletedAt   DateTime?
+  institute   Institute     @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   classes     SchoolClass[]
+
   @@unique([instituteId, code])
   @@index([instituteId])
 }
 
 model Membership {
-  id          String   @id @default(uuid()) @db.Uuid
-  instituteId String   @db.Uuid
-  userId      String   @db.Uuid
-  createdAt   DateTime @default(now())
-  institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  roleLinks   UserRole[]
+  id            String         @id @default(uuid()) @db.Uuid
+  instituteId   String         @db.Uuid
+  userId        String         @db.Uuid
+  createdAt     DateTime       @default(now())
+  institute     Institute      @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleLinks     UserRole[]
   refreshTokens RefreshToken[]
+
   @@unique([instituteId, userId])
   @@index([userId])
   @@index([instituteId])
 }
 
 model Role {
-  id          String       @id @default(uuid()) @db.Uuid
-  instituteId String?      @db.Uuid
+  id          String           @id @default(uuid()) @db.Uuid
+  instituteId String?          @db.Uuid
   name        String
   key         String
   description String?
-  isSystem    Boolean      @default(false)
-  createdAt   DateTime     @default(now())
-  institute   Institute?   @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  isSystem    Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  institute   Institute?       @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   permissions RolePermission[]
   members     UserRole[]
+
   @@unique([instituteId, key])
   @@index([instituteId])
 }
@@ -120,35 +129,37 @@ model Permission {
 }
 
 model RolePermission {
-  roleId       String @db.Uuid
-  permissionId String @db.Uuid
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
   role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
   @@id([roleId, permissionId])
 }
 
 model UserRole {
-  membershipId String @db.Uuid
-  roleId       String @db.Uuid
+  membershipId String     @db.Uuid
+  roleId       String     @db.Uuid
   membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
   role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
   @@id([membershipId, roleId])
 }
 
 model Plan {
-  id              String   @id @default(uuid()) @db.Uuid
-  name            String   @unique
-  monthlyPrice    Decimal  @db.Decimal(10, 2)
-  yearlyPrice     Decimal  @db.Decimal(10, 2)
-  trialDays       Int      @default(0)
-  studentLimit    Int?
-  teacherLimit    Int?
-  campusLimit     Int?
-  storageLimitMb  Int?
-  features        Json     @default("[]")
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  subscriptions   Subscription[]
+  id             String         @id @default(uuid()) @db.Uuid
+  name           String         @unique
+  monthlyPrice   Decimal        @db.Decimal(10, 2)
+  yearlyPrice    Decimal        @db.Decimal(10, 2)
+  trialDays      Int            @default(0)
+  studentLimit   Int?
+  teacherLimit   Int?
+  campusLimit    Int?
+  storageLimitMb Int?
+  features       Json           @default("[]")
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  subscriptions  Subscription[]
 }
 
 model Subscription {
@@ -160,21 +171,24 @@ model Subscription {
   endsAt      DateTime?
   trialEndsAt DateTime?
   createdAt   DateTime           @default(now())
-  institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
-  plan        Plan      @relation(fields: [planId], references: [id])
+  institute   Institute          @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  plan        Plan               @relation(fields: [planId], references: [id])
+
   @@index([instituteId, status])
 }
 
 model AcademicSession {
-  id          String   @id @default(uuid()) @db.Uuid
-  instituteId String   @db.Uuid
+  id          String        @id @default(uuid()) @db.Uuid
+  instituteId String        @db.Uuid
   name        String
   startsAt    DateTime
   endsAt      DateTime
-  isCurrent   Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  isCurrent   Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  deletedAt   DateTime?
+  institute   Institute     @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   classes     SchoolClass[]
+
   @@unique([instituteId, name])
   @@index([instituteId, isCurrent])
 }
@@ -190,23 +204,33 @@ model SchoolClass {
   capacity          Int?
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
-  institute         Institute       @relation(fields: [instituteId], references: [id], onDelete: Cascade)
-  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Cascade)
+  deletedAt         DateTime?
+  institute         Institute       @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
   campus            Campus?         @relation(fields: [campusId], references: [id], onDelete: SetNull)
   sections          Section[]
+
   @@unique([instituteId, academicSessionId, code])
+  @@unique([id, instituteId])
   @@index([instituteId, academicSessionId])
 }
 
+/// A section always belongs to the same institute as its class: the composite
+/// foreign key (classId, instituteId) makes the database reject a mismatch.
 model Section {
   id          String      @id @default(uuid()) @db.Uuid
+  instituteId String      @db.Uuid
   classId     String      @db.Uuid
   name        String
   code        String
   capacity    Int?
   createdAt   DateTime    @default(now())
-  schoolClass SchoolClass @relation(fields: [classId], references: [id], onDelete: Cascade)
-  @@unique([classId, code])
+  deletedAt   DateTime?
+  institute   Institute   @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  schoolClass SchoolClass @relation(fields: [classId, instituteId], references: [id, instituteId], onDelete: Restrict)
+
+  @@unique([instituteId, classId, code])
+  @@index([instituteId])
   @@index([classId])
 }
 
@@ -217,23 +241,26 @@ model Subject {
   code        String
   category    String    @default("CORE")
   createdAt   DateTime  @default(now())
-  institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  deletedAt   DateTime?
+  institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+
   @@unique([instituteId, code])
   @@index([instituteId])
 }
 
 model RefreshToken {
-  id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @db.Uuid
-  membershipId String?  @db.Uuid
-  tokenHash   String    @unique
-  familyId    String    @db.Uuid
-  expiresAt   DateTime
-  revokedAt   DateTime?
-  replacedBy  String?   @db.Uuid
-  createdAt   DateTime  @default(now())
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  membership  Membership? @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  id           String      @id @default(uuid()) @db.Uuid
+  userId       String      @db.Uuid
+  membershipId String?     @db.Uuid
+  tokenHash    String      @unique
+  familyId     String      @db.Uuid
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedBy   String?     @db.Uuid
+  createdAt    DateTime    @default(now())
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membership   Membership? @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
   @@index([userId, familyId])
   @@index([membershipId, familyId])
   @@index([expiresAt])
@@ -250,6 +277,7 @@ model AuditLog {
   ipAddress   String?
   createdAt   DateTime @default(now())
   actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
   @@index([instituteId, createdAt])
   @@index([actorId, createdAt])
 }

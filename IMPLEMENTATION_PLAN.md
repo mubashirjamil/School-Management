@@ -1,6 +1,6 @@
 # Implementation plan
 
-The requirements describe a commercial product spanning many business domains. Work is divided into reviewable phases; this file records what is actually present.
+The requirements describe a commercial product spanning many business domains. This file is the **history log** of what has been built and verified. For what to build next, use [PLAN.md](PLAN.md), which splits the remaining work into agent-sized chunks.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
@@ -51,6 +51,26 @@ Universal Admin can search/filter institutes with pagination and view their admi
 ## Phase 3 institute and plan administration
 
 Institute detail reads and profile edits are platform operations with audit records; suspending an institute revokes its current refresh sessions. Reactivation is limited to suspended institutes. Plans can be created, edited, and deactivated without breaking existing subscription links. Platform overview, registration/trial settings, a paginated audit viewer, and subscription management now use live database data. Verification: typecheck, production build, and lint pass; 7 API suites/16 tests pass, including status-transition and subscription-filter rules. Admin institute, plan, overview, settings, audit, and subscription list endpoints were exercised against Supabase. Write-action integration coverage and registered-school data remain to do.
+
+## C0.1 academic structure migration (2026-12-22)
+
+- Migration `20261222120000_c0_1_academic_structure` creates `SchoolClass`, `Section` and `Subject`, which were in the schema but missing from the database. It also adds `Section.instituteId` with a composite foreign key to `SchoolClass(id, instituteId)`, `deletedAt` on campuses, sessions, classes, sections and subjects, and switches tenant foreign keys from `ON DELETE CASCADE` to `RESTRICT`.
+- The seed now upserts every catalog permission and backfills missing non-platform permissions onto existing School Admin roles.
+- School-admin deletes blocked by a foreign key return 409 instead of 500 (unit-tested).
+- Verified: migration applied, no schema drift, 25/25 permissions, typecheck, lint and 20 tests pass. Not exercised over HTTP as a school user, because the database has no school yet.
+- Found while verifying: the database now in `.env` kept app tables in `public`, which Supabase's `anon` role could read.
+
+## C0.0 database exposure fix (2026-12-22)
+
+- `DATABASE_URL` in `.env` now ends `?schema=school`. Migrations were applied to `school`, and all existing rows were copied with matching counts.
+- The old `public` tables and enums were moved, not dropped, to `public_backup_20261222`, with `anon`/`authenticated` access revoked. Drop that schema when it is no longer needed.
+- Verified: `anon` and `authenticated` have no USAGE on `school` or on the backup, there is no schema drift, and admin login works.
+
+## Registration timeout fix (2026-12-22)
+
+- `registerInstitute` used to run about 10 sequential statements in an interactive transaction, so it failed against the ap-southeast-2 database once the 5 s limit passed. It now does its read-only lookups in parallel beforehand, generates IDs up front, and writes user, institute (with role, permissions, membership and subscription nested), user-role link and audit entry in one batched transaction.
+- `PrismaService` sets interactive transactions to `maxWait` 10 s and `timeout` 15 s as a safety net.
+- Verified: unit tests in `auth.register.spec.ts`; 4 live registrations against Supabase returned 201, the new admin could log in, and a duplicate email returned 409. The test data was deleted afterwards. Each registration still takes 7–10 s locally because of the ~300 ms round trip to the database region.
 
 ## Remaining work checklist
 
